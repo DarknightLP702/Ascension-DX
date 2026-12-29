@@ -972,6 +972,19 @@ void practice_clear_object_pool(void) {
     clear_dynamic_surfaces();
 }
 
+/* Set by an L-reset, consumed by the reload that follows. JP never clears Mario's
+   platform pointer on a reload, so the platform he stood on when resetting would
+   push him right after spawning (spawning displacement, e.g. RR / BitDW). */
+extern struct Object *gMarioPlatform;
+s32 gPracticeClearPlatform = 0;
+
+static void practice_drop_platform_after_reset(void) {
+    if (gPracticeClearPlatform) {
+        gPracticeClearPlatform = 0;
+        gMarioPlatform = NULL;
+    }
+}
+
 /* warp_area replacement (fast-reset respawn-data restore before load_area). */
 void practice_warp_area(void) {
     if (sWarpDest.type != WARP_TYPE_NOT_WARPING) {
@@ -1000,6 +1013,7 @@ void practice_warp_area(void) {
             load_area(sWarpDest.areaIdx);
         }
 
+        practice_drop_platform_after_reset();
         init_mario_after_warp();
     }
 }
@@ -1021,6 +1035,7 @@ void practice_warp_level(void) {
         gPracticeActPending = 0;
     }
 
+    practice_drop_platform_after_reset();
     init_mario_after_warp();
 }
 
