@@ -3274,7 +3274,7 @@ void practice_menu_render(void) {
 
     /* Title */
     gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
-    pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION")) / 2, MY_TOP, "ASCENSION");
+    pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION DX")) / 2, MY_TOP, "ASCENSION DX");
     gPgfxForceWhite = 0;
 
     /* Page header — centered, with a single small underline beneath it */
