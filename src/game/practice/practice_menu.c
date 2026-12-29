@@ -1419,7 +1419,7 @@ static void sub_int_change(const SubItem *it, s32 delta) {
     /* Bug#2: the FULL-render TRANSPARENCY row is a coarse, RENDER-ONLY value — step by
        16 (0..224 in ~15 notches) and SKIP the race/replay-abort notify below, so tweaking
        the puppet's alpha can never tear down a live race or replay (it's purely cosmetic). */
-    if (it->var == &gGhostFullTransp) { delta *= 16; renderOnly = 1; }
+    if (it->var == &gGhostFullTransp) { delta = (delta > 0) ? 16 : -16; renderOnly = 1; }
 #endif
     v = *it->var + delta;
     if (v < it->imin) v = it->imin;
@@ -1672,6 +1672,14 @@ static void update_submenu(void) {
         sHoldDir = -1; sHoldFrames = 0;
     }
 
+    /* DX: C-Up / C-Down step numbers by 10 */
+    if (cur->stype == STYPE_INT && (p & (U_CBUTTONS | D_CBUTTONS))) {
+        sHoldDir = (p & U_CBUTTONS) ? 10 : -10;
+        sHoldFrames = 0;
+        sub_int_change(cur, sHoldDir);
+        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+    }
+
     /* Hold-repeat for INT items */
     if (cur->stype == STYPE_INT) {
         if ((d & R_CBUTTONS) && sHoldDir == 1) {
@@ -1682,6 +1690,11 @@ static void update_submenu(void) {
             sHoldFrames++;
             if (sHoldFrames >= HOLD_DELAY && (sHoldFrames - HOLD_DELAY) % HOLD_REPEAT == 0)
                 sub_int_change(cur, -1);
+        } else if (((d & U_CBUTTONS) && sHoldDir == 10)
+                   || ((d & D_CBUTTONS) && sHoldDir == -10)) {
+            sHoldFrames++;
+            if (sHoldFrames >= HOLD_DELAY && (sHoldFrames - HOLD_DELAY) % HOLD_REPEAT == 0)
+                sub_int_change(cur, sHoldDir);
         } else {
             sHoldDir = 0; sHoldFrames = 0;
         }
