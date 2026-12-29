@@ -221,6 +221,9 @@ extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
 /* pack the live settings into buf (PSET_BUF_SIZE bytes) */
 static void pset_pack(u8 *buf) {
     s32 i, n = 0;
+#if PRACTICE_ENABLE_MARIO_COLORS && PRACTICE_ENABLE_HUD_REPOSITION
+    s32 hudSpare;
+#endif
 
     for (i = 0; i < PSET_BUF_SIZE; i++) buf[i] = 0;
 
@@ -249,6 +252,11 @@ static void pset_pack(u8 *buf) {
 #endif
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
+#if PRACTICE_ENABLE_MARIO_COLORS
+    /* DX 1.1: the saved CUSTOM look lives in the unused HUD slots (written after
+       the loop below), so the block keeps its size and layout */
+    hudSpare = n + HE_COUNT * 4;
+#endif
     for (i = 0; i < PSET_HUD_SLOTS; i++) {
         s16 x = (i < HE_COUNT) ? gHudOffX[i] : 0;
         s16 y = (i < HE_COUNT) ? gHudOffY[i] : 0;
@@ -257,6 +265,10 @@ static void pset_pack(u8 *buf) {
         buf[n++] = (u8)((u16) y >> 8);
         buf[n++] = (u8) y;
     }
+#endif
+
+#if PRACTICE_ENABLE_MARIO_COLORS && PRACTICE_ENABLE_HUD_REPOSITION
+    mario_custom_pack(buf + hudSpare);
 #endif
 
     /* HUD-only font style — packed in the RESERVE tail (not in sByteFields) so it
@@ -307,6 +319,9 @@ static void pset_unpack(const u8 *buf) {
 #endif
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
+#if PRACTICE_ENABLE_MARIO_COLORS
+    mario_custom_unpack(buf + n + HE_COUNT * 4);
+#endif
     for (i = 0; i < PSET_HUD_SLOTS; i++) {
         s16 x = (s16)(((u16) buf[n] << 8) | buf[n + 1]);
         s16 y = (s16)(((u16) buf[n + 2] << 8) | buf[n + 3]);
@@ -472,6 +487,9 @@ s32 settings_preset_used(s32 slot) {
 /* the menu's virtual RESET preset — back to the boot defaults (vanilla),
    exactly the image an empty preset slot would load. */
 void settings_apply_defaults(void) {
+#if PRACTICE_ENABLE_MARIO_COLORS
+    mario_custom_remember();
+#endif
     pset_unpack(sDefaults);
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* the cap emblem (CUSTOMIZE > MARIO > ALPHA) is not part of the persisted

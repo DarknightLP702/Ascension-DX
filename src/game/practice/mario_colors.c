@@ -103,13 +103,76 @@ static void mario_set_cap_letter(s32 preset) {
 #endif
 }
 
+/* DX 1.1: the hand-made CUSTOM look (six colour groups + cap letter) is kept
+   when a PRESET overwrites it, and comes back when PRESET returns to CUSTOM. */
+static s32 sShownPreset = MARIO_PRESET_CUSTOM;   /* what the live colours are */
+static u8  sCustom[MARIO_CUSTOM_BYTES];          /* [0] = 1 once filled */
+
+static s32 *const sCustomVars[] = {
+    &gMarioCapEnabled, &gMarioCapR, &gMarioCapG, &gMarioCapB,
+    &gMarioOvlEnabled, &gMarioOvlR, &gMarioOvlG, &gMarioOvlB,
+    &gMarioGlvEnabled, &gMarioGlvR, &gMarioGlvG, &gMarioGlvB,
+    &gMarioBotEnabled, &gMarioBotR, &gMarioBotG, &gMarioBotB,
+    &gMarioSknEnabled, &gMarioSknR, &gMarioSknG, &gMarioSknB,
+    &gMarioHarEnabled, &gMarioHarR, &gMarioHarG, &gMarioHarB,
+#if PRACTICE_ENABLE_CAP_EMBLEM
+    &gCapEmblemChar, &gCapEmblemPreset, &gCapEmblemR, &gCapEmblemG, &gCapEmblemB,
+    &gCapEmblemFlip,
+#endif
+};
+#define N_CUSTOM_VARS (s32)(sizeof(sCustomVars) / sizeof(sCustomVars[0]))
+
+void mario_custom_remember(void) {
+    s32 i;
+    if (sShownPreset != MARIO_PRESET_CUSTOM) return;
+    /* the vanilla look is not worth keeping over a saved one */
+    if (!(gMarioCapEnabled | gMarioOvlEnabled | gMarioGlvEnabled
+          | gMarioBotEnabled | gMarioSknEnabled | gMarioHarEnabled)) return;
+    sCustom[0] = 1;
+    for (i = 0; i < N_CUSTOM_VARS; i++) sCustom[1 + i] = (u8) *sCustomVars[i];
+}
+
+static void mario_custom_restore(void) {
+    s32 i;
+    if (sCustom[0] != 1) return;
+    for (i = 0; i < N_CUSTOM_VARS; i++) *sCustomVars[i] = sCustom[1 + i];
+#if PRACTICE_ENABLE_CAP_EMBLEM
+    {
+        s32 flip = gCapEmblemFlip, r = gCapEmblemR, g = gCapEmblemG, b = gCapEmblemB;
+        cap_emblem_char_changed();     /* re-arms the letter, resets flip */
+        cap_emblem_preset_changed();
+        gCapEmblemFlip = flip;
+        gCapEmblemR = r; gCapEmblemG = g; gCapEmblemB = b;
+    }
+#endif
+}
+
+void mario_custom_pack(u8 *out) {
+    s32 i;
+    for (i = 0; i < MARIO_CUSTOM_BYTES; i++) out[i] = sCustom[i];
+}
+
+/* after a settings block was applied; a block without a saved look keeps ours */
+void mario_custom_unpack(const u8 *in) {
+    s32 i;
+    sShownPreset = gMarioPreset;
+    if (in[0] != 1) return;
+    for (i = 0; i < MARIO_CUSTOM_BYTES; i++) sCustom[i] = in[i];
+}
+
 void mario_colors_set_preset(void) {
     const u8 (*pal)[3];
     s32 solid;
     gMarioColorsHot = 1;   /* re-arm apply — settings can change OUTSIDE
                               gameplay (file select/title), where the menu-open
                               apply path never runs (C=1/R=0 diagnosis). */
-    if (gMarioPreset == MARIO_PRESET_CUSTOM) return;   /* keep manual state */
+    if (gMarioPreset == MARIO_PRESET_CUSTOM) {
+        if (sShownPreset != MARIO_PRESET_CUSTOM) mario_custom_restore();
+        sShownPreset = MARIO_PRESET_CUSTOM;
+        return;
+    }
+    mario_custom_remember();
+    sShownPreset = gMarioPreset;
 
     /* New solid-color presets: fill all six groups from the shared MCOL
        palette so Mario becomes one flat colour. */
@@ -142,11 +205,13 @@ void mario_colors_set_preset(void) {
 
 void mario_colors_touch(void) {
     gMarioPreset = MARIO_PRESET_CUSTOM;
+    sShownPreset = MARIO_PRESET_CUSTOM;
     gMarioColorsHot = 1;   /* see mario_colors_set_preset */
 }
 
 void mario_colors_reset(void) {
     gMarioPreset = MARIO_PRESET_CUSTOM;
+    sShownPreset = MARIO_PRESET_CUSTOM;
     gMarioColorsHot = 1;   /* one restore pass even from non-gameplay */
     gMarioCapEnabled = 0; gMarioOvlEnabled = 0; gMarioGlvEnabled = 0;
     gMarioBotEnabled = 0; gMarioSknEnabled = 0; gMarioHarEnabled = 0;
