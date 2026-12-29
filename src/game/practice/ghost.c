@@ -2184,11 +2184,28 @@ void ghost_sd_test_run(void) {
     sSdDiagQ    = 1;
 }
 
+/* AUTOSAVE only: a finished run waits out a short grace (or the race result popup)
+   before it is written. L, a level exit or a savestate load inside that window used
+   to drop it without a word, so write it first. MANUAL keeps asking as before. */
+static void ghost_flush_pending_autosave(void) {
+    if (gGhostSaveMode != GHOST_SAVE_ALWAYS || !gGhostsEnabled) return;
+    if (sSaveQ == 1) {
+        sSaveQ = 0;
+        gGhostSaveRes = ghost_file_save(ghost_save_path());
+    } else if (sRaceSaveReady) {
+        sRaceSaveReady = 0;
+        sSaveIsRace = 1;
+        gGhostSaveRes = ghost_file_save(ghost_save_path());
+        sSaveIsRace = 0;
+    }
+}
+
 /* Instantly drop every ghost popup (RACE RESULT / SAVE GHOST? / REPLAY? / CANNOT
    RECORD) AND its grace countdown. Called the moment L-reset is pressed so a
    pending WIN/LOSE result can't linger into the next try (Bug#1). The full race
    teardown still happens in ghost_on_level_reset when the reset warp fires. */
 void ghost_cancel_prompts(void) {
+    ghost_flush_pending_autosave();
     sResultQ = 0; sResultDelay = 0;
     sSaveQ   = 0; sSaveDelay   = 0;
     sReplayQ = 0; sReplayDelay = 0;
@@ -2541,6 +2558,7 @@ void ghost_prompt_render(void) {
 /* Buffer reset on the same sites as savestates (L-reset / level change /
    star-select / warp) — called from savestates_on_level_reset. */
 void ghost_on_level_reset(void) {
+    ghost_flush_pending_autosave();   /* before the run buffers are cleared */
     sRecActive   = 0;
     sRecFrames   = 0;
     sEvtCount    = 0;   /* drop the in-progress area-event list with the run */
