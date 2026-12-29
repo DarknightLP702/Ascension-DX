@@ -3,7 +3,10 @@
    The table is stored through the Ghost Bridge SETSAVE / SETLOAD commands with
    region 'E', i.e. in emu_ghosts\EU\SETTINGS.BIN. That keeps it out of the JP/US
    SETTINGS.BIN, which older ROMs read into a much smaller buffer.
-   Layout: "DXRB", u16 count, u16 0, then count * { key, stars, u16 frames }. */
+   Layout: "DXRB", u16 count, u16 0, then count * { key, stars, u16 frames }.
+
+   The same file carries DX's PRESETS > CUSTOM slot behind the table (the PJ64
+   eeprom is too small for it): REC_SIZE bytes of table, then PRESET_SIZE. */
 #include <ultra64.h>
 #include "config.h"
 #include "ghost.h"
@@ -13,7 +16,9 @@
 #define REC_SIZE  2048                  /* plugin limit is 4096 */
 #define REC_MAX   ((REC_SIZE - 8) / 4)
 
-ALIGNED8 static u8 sRec[REC_SIZE];
+#define PRESET_SIZE 384                 /* = PSET_BUF_SIZE */
+
+ALIGNED8 static u8 sRec[REC_SIZE + PRESET_SIZE];
 
 #if PRACTICE_EMU
 static s32 sState = 0;                  /* 0 not loaded, 1 loading, 2 ready */
@@ -71,7 +76,7 @@ void ghost_records_note(s32 course, s32 method, s32 stars, s32 frames) {
 #if PRACTICE_EMU
 static void rec_submit(u32 cmd) {
     ghost_mbx_next('E', 0);             /* the EU folder, see above */
-    ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, REC_SIZE);
+    ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, sizeof(sRec));
 }
 
 static void rec_header(void) {
@@ -79,10 +84,21 @@ static void rec_header(void) {
 }
 #endif
 
+#if PRACTICE_EMU
+/* NULL until the file has been read, so nothing can overwrite it blindly. */
+u8 *ghost_records_preset(void) {
+    return (sState == 2) ? &sRec[REC_SIZE] : NULL;
+}
+
+void ghost_records_preset_changed(void) {
+    sDirty = 1;                         /* written once the menu is closed */
+}
+#endif
+
 /* Called every frame, after the mailbox was polled. Only uses it when idle. */
 void ghost_records_tick(void) {
 #if PRACTICE_EMU
-    if (!gGhostsEnabled || gGhostBackend != GHOST_BACKEND_EMU || gMbxState != 0) return;
+    if (gMbxState != 0) return;          /* loaded even with ghosts off: presets */
 
     if (sState == 0) {
         if (++sWait < 60) return;       /* let the boot-time requests go first */

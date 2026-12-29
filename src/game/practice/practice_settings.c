@@ -13,6 +13,7 @@
 #if PRACTICE_ENABLE_GHOSTS
 #include "ghost.h"        /* gGhostBackend, ghost_mbx_submit, gMbx* (EMU settings) */
 #include "ghost_mbx.h"    /* GMBX_CMD_SETSAVE / SETLOAD */
+#include "ghost_records.h" /* EMU: the preset slot's storage */
 #endif
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
@@ -479,10 +480,19 @@ void settings_flush(void) {
    each other by 16/32 bytes, so saving preset slot 0/1 corrupted them. */
 #define PSET_PRESET_BLOCK(i) (104 + (i) * 40)   /* bytes 832/1152/1472 (v7) */
 
+#if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
+/* EMU build: one slot (CUSTOM), kept in a file by the plugin bridge. */
+s32 settings_preset_used(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    return img != NULL && pset_valid(img);
+}
+#else
 s32 settings_preset_used(s32 slot) {
     if (slot < 0 || slot > 2) return 0;
     return sPresetUsed[slot];
 }
+#endif
 
 /* the menu's virtual RESET preset — back to the boot defaults (vanilla),
    exactly the image an empty preset slot would load. */
@@ -499,6 +509,33 @@ void settings_apply_defaults(void) {
 #endif
 }
 
+#if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
+s32 settings_preset_save(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    if (img == NULL) return 2;
+    pset_pack(img);
+    ghost_records_preset_changed();
+    return 0;
+}
+
+s32 settings_preset_load(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    if (img == NULL) return 2;          /* not read yet: change nothing */
+    pset_unpack(pset_valid(img) ? img : sDefaults);
+    return 0;
+}
+
+s32 settings_preset_clear(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    if (img == NULL) return 2;
+    img[0] = 0;                         /* killing the magic is enough */
+    ghost_records_preset_changed();
+    return 0;
+}
+#else
 s32 settings_preset_save(s32 slot) {
     s32 status, tries = 4;
     if (slot < 0 || slot > 2) return 1;
@@ -543,6 +580,7 @@ s32 settings_preset_clear(s32 slot) {
     if (status == 0) sPresetUsed[slot] = 0;
     return (status == 0) ? 0 : 2;
 }
+#endif
 
 #if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
 static s32 sEmuLoadPending = 0;   /* EMU: SETLOAD armed at boot, applied in _emu_tick */

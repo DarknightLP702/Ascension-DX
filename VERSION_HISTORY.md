@@ -7,6 +7,7 @@
 - New ghost save mode **RECORD**: saves only a new best time and never asks
 - Your CUSTOM Mario colours are kept when you try a PRESET: switch back to
   CUSTOM to get them again
+- **PRESETS > CUSTOM** now stays saved on Project64
 - **SAVE GHOST?** now starts on NO
 - Warping from the menu during the star dance no longer leaves SAVE GHOST? behind
 - The ghost list shows all your ghosts, not just 64 (Project64: needs Ghost Pager,

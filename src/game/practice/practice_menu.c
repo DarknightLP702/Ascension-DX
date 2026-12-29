@@ -1587,11 +1587,14 @@ static void update_submenu(void) {
             }
         }
         if (p & U_CBUTTONS) {         /* load (empty = defaults) */
-            settings_preset_load(cur->imin);
-            gPracPreset = 0; gStageRtaPreset = 0;   /* a CUSTOM/other load
-                                                        turns the hard presets off */
-            settings_mark_dirty();
-            menu_sfx(SOUND_MENU_STAR_SOUND);
+            if (settings_preset_load(cur->imin) == 0) {
+                gPracPreset = 0; gStageRtaPreset = 0;   /* a CUSTOM/other load
+                                                            turns the hard presets off */
+                settings_mark_dirty();
+                menu_sfx(SOUND_MENU_STAR_SOUND);
+            } else {
+                menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+            }
         }
         if (d & Z_TRIG) {             /* hold 0.5 s = clear slot */
             if (++sPresetZHold == ZHOLD_FRAMES) {

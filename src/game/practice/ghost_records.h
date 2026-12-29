@@ -9,4 +9,8 @@ s32  ghost_records_is_best(s32 course, s32 method, s32 stars, s32 frames);
 void ghost_records_note(s32 course, s32 method, s32 stars, s32 frames);
 void ghost_records_tick(void);
 
+/* EMU: storage for the PRESETS > CUSTOM slot (384 bytes, NULL while loading) */
+u8  *ghost_records_preset(void);
+void ghost_records_preset_changed(void);
+
 #endif
