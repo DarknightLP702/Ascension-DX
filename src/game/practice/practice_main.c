@@ -279,6 +279,7 @@ static s32 process_pending_warp(void) {
     if (kind == PWARP_LEVELSEL) {
         gPracticeStageWarp = 1;   /* fresh stage entry -> ghost record may arm (any reset mode) */
         ghost_abort_replay();     /* a level/star-select warp DURING a replay cancels it */
+        ghost_cancel_prompts();   /* warping out in the star dance must not leave SAVE GHOST? behind */
         reset_dialog_render_state();
         /* If we're warping out of the ending / credits sequence, clear the
            credits state. Otherwise gCurrCreditsEntry stays non-NULL and the
