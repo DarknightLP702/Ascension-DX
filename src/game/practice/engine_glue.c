@@ -363,11 +363,34 @@ s32 practice_race_shadow_off(void) {
 /*    (vanilla body 1:1 + the practice logic at the exact same spots) */
 /* ------------------------------------------------------------------------ */
 
+/* DX settings (CUSTOMIZE > MARIO). Done from the practice segment because the
+   vanilla game code has to stay byte-identical. */
+extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
+
+static void practice_dx_before_objects(void) {
+    if (gPracticeStarJump) {
+        gSpecialTripleJump = TRUE;   /* cleared by the game on level change */
+    }
+}
+
+/* CAP IN HAND is looks only: Mario's cap flags stay as they are, so damage, wing
+   cap flight and cap-stealing enemies behave as usual. */
+static void practice_dx_after_objects(void) {
+    if (gPracticeCapInHand && gMarioState != NULL && (gMarioState->flags & MARIO_CAP_ON_HEAD)) {
+        struct MarioBodyState *body = gMarioState->marioBodyState;
+        body->capState  = MARIO_HAS_DEFAULT_CAP_OFF;
+        body->handState = (gMarioState->flags & MARIO_WING_CAP) ? MARIO_HAND_HOLDING_WING_CAP
+                                                               : MARIO_HAND_HOLDING_CAP;
+    }
+}
+
 /* basic_update replacement (also reached through the sTransitionUpdate
    function pointer set by initiate_painting_warp — the pointer holds the
    ORIGINAL basic_update address whose patched entry jumps here). */
 void practice_basic_update(UNUSED s16 *arg) {
+    practice_dx_before_objects();
     area_update_objects();
+    practice_dx_after_objects();
     update_hud_values();
     practice_main_update();
 
@@ -418,7 +441,9 @@ s32 practice_play_mode_normal(void) {
         gHudDisplay.timer++;
     }
 
+    practice_dx_before_objects();
     FCELL(FC_OBJ, area_update_objects());   /* measure: behaviours + Mario + collision */
+    practice_dx_after_objects();
     update_hud_values();
 #if PRACTICE_ENABLE_HUD_CUSTOM
     hud_custom_apply();

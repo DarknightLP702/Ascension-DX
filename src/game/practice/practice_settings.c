@@ -216,6 +216,8 @@ static u16 pset_checksum(const u8 *p, s32 n) {
     return sum;
 }
 
+extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
+
 /* pack the live settings into buf (PSET_BUF_SIZE bytes) */
 static void pset_pack(u8 *buf) {
     s32 i, n = 0;
@@ -267,6 +269,10 @@ static void pset_pack(u8 *buf) {
        saves read 0 here = the shipped look — no PSET_VERSION bump needed). */
     buf[n++] = (u8) gGhostFullTransp;
 #endif
+
+    /* DX 1.1, reserve tail as above: old saves read 0 = both off. */
+    buf[n++] = (u8) gPracticeCapInHand;
+    buf[n++] = (u8) gPracticeStarJump;
 
     /* checksum over everything after the header (byte 8 onward) */
     {
@@ -323,6 +329,9 @@ static void pset_unpack(const u8 *buf) {
     if (gGhostFullTransp < 0)   gGhostFullTransp = 0;
     if (gGhostFullTransp > 224) gGhostFullTransp = 224;
 #endif
+
+    gPracticeCapInHand = buf[n++] == 1;
+    gPracticeStarJump  = buf[n++] == 1;
 
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the

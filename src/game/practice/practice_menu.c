@@ -370,6 +370,16 @@ static const SubItem sHudItems[] = {
 #define N_HUD_ITEMS 1
 #endif
 
+/* MARIO page extras (saved in practice_settings.c). */
+s32 gPracticeCapInHand = 0;   /* carry the cap instead of wearing it (looks only) */
+s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
+
+/* Switching it off takes the jump away again right away. */
+static void star_jump_changed(void) {
+    extern u8 gSpecialTripleJump;
+    if (!gPracticeStarJump) gSpecialTripleJump = FALSE;
+}
+
 /* ---------------------------------------------------------------------------
    MARIO color submenu
    --------------------------------------------------------------------------- */
@@ -382,6 +392,8 @@ static const char *const sMarioPresetLabels[] = {
 };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
+    { "CAP IN HAND", STYPE_TOGGLE, &gPracticeCapInHand, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
     { "ALPHA",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_EMBLEM, 0 },
