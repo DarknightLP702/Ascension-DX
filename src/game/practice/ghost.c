@@ -1017,7 +1017,7 @@ s32 ghost_file_save(const char *path) {
        savestate taken mid-run. */
     if (gGhostBackend == GHOST_BACKEND_EMU && !ghost_relay_ac_ok()) return -14;
 #endif
-    ghost_records_note((s32) sRecCourse, ghost_record_method(), (s32) sRecStars, timeF);
+    ghost_records_note((s32) sRecCourse, ghost_filed_method(), (s32) sRecStars, timeF);
 
     if (gGhostOnline) {
         ghost_online_upload_begin(p, total);
@@ -1244,14 +1244,14 @@ static void ghost_offer_blocked(s32 why) {
 }
 
 /* The timing method a run is filed under (GRABX stops like XCAM). */
-static s32 ghost_record_method(void) {
+static s32 ghost_filed_method(void) {
     return (sRecMethod == TIMER_DISP_GRABX) ? TIMER_DISP_XCAM : sRecMethod;
 }
 
 /* ALWAYS saves every run, RECORD only a new best, MANUAL asks instead. */
 static s32 ghost_auto_save_wanted(s32 raceRun) {
     if (gGhostSaveMode == GHOST_SAVE_ALWAYS) return 1;
-    return ghost_records_is_best((s32) sRecCourse, ghost_record_method(), (s32) sRecStars,
+    return ghost_records_is_best((s32) sRecCourse, ghost_filed_method(), (s32) sRecStars,
                                  raceRun ? sMyTimeFrames : sRecTimeFrames);
 }
 
