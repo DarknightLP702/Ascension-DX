@@ -1,0 +1,12 @@
+# Version history
+
+## 1.1 (in testing)
+
+- New setting **CUSTOMIZE > MARIO > CAP IN HAND** (looks only)
+- New setting **CUSTOMIZE > MARIO > STAR JUMP**: the 120-star triple jump
+- New ghost save mode **RECORD**: saves only a new best time and never asks
+- **SAVE GHOST?** now starts on NO
+- Warping from the menu during the star dance no longer leaves SAVE GHOST? behind
+- Autosaved ghosts are no longer lost when you reset or leave the level right
+  after a run
+- Fixed spawning off to the side after an L-reset on a moving platform (JP)
