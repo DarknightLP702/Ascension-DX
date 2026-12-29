@@ -924,6 +924,8 @@ static const u8 sValid100c[16] = {
     (1 << 1) | (1 << 5)      /* 15 RR act2, act6 */
 };
 
+static s32 ghost_filed_method(void);   /* defined with the save flow */
+
 /* 1 = this (course, stars) is a legal recording. Only main-stage 100-coin runs are
    restricted to the canonical combos; everything else is allowed. */
 static s32 ghost_combo_ok(s32 course, u32 stars) {
