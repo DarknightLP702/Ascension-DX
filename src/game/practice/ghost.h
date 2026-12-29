@@ -31,6 +31,7 @@
 /* --- Settings enums (persisted, append-only — see practice_settings.c) ----- */
 #define GHOST_SAVE_MANUAL  0  /* A/B popup after a run */
 #define GHOST_SAVE_ALWAYS  1  /* autosave .uhg on every stop */
+void ghost_mbx_next(u32 region, u32 index);   /* EMU mailbox: next request */
 #define GHOST_SAVE_RECORD  2  /* autosave only a new best time, never ask */
 
 /* RACE RENDER presets (player = the live Mario; "particles" = his dust/dirt/etc.,

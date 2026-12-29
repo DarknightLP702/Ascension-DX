@@ -146,12 +146,24 @@ static s32 sMbxWaitFrames = 0;
 
 /* Arm a mailbox request (async): fill fields, set PENDING, bump seq LAST.
    dataPhys = PHYSICAL RDRAM addr of the data buffer (KSEG0/1 & 0x1FFFFFFF). */
+static u32 sMbxNextRegion = 0;   /* overrides for the next request only */
+static u32 sMbxNextIndex  = 0;
+
+/* Call right before ghost_mbx_submit: the fields are then in place before the
+   plugin can see the request. region 0 = this ROM's own. */
+void ghost_mbx_next(u32 region, u32 index) {
+    sMbxNextRegion = region;
+    sMbxNextIndex  = index;
+}
+
 void ghost_mbx_submit(u32 cmd, u32 dataPhys, u32 dataLen) {
     volatile GhostMbx *m = GHOST_MBX;
     m->magic    = GMBX_MAGIC;
     m->command  = cmd;
-    m->region   = (u32) (u8) GHOST_REGION_STR[0];
-    m->index    = 0;
+    m->region   = sMbxNextRegion ? sMbxNextRegion : (u32) (u8) GHOST_REGION_STR[0];
+    m->index    = sMbxNextIndex;
+    sMbxNextRegion = 0;
+    sMbxNextIndex  = 0;
     m->dataPhys = dataPhys;
     m->dataLen  = dataLen;
     m->count    = 0;

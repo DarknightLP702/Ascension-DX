@@ -70,9 +70,8 @@ void ghost_records_note(s32 course, s32 method, s32 stars, s32 frames) {
 
 #if PRACTICE_EMU
 static void rec_submit(u32 cmd) {
+    ghost_mbx_next('E', 0);             /* the EU folder, see above */
     ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, REC_SIZE);
-    /* redirect to the EU folder before the plugin looks at the request */
-    ((volatile GhostMbx *) (0x80000000u | GMBX_PHYS))->region = 'E';
 }
 
 static void rec_header(void) {

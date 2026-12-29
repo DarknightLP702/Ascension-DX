@@ -2393,19 +2393,27 @@ static void update_ghost_browse(void) {
         if (sGBState == 1) {                        /* LIST finished */
             if (gMbxResult == 0) {
                 volatile struct GhostMbx_s *m = ghost_mbx_ptr();
-                s32 cnt = (s32) m->count, i, k;
+                /* Ghost Pager marks its pages; the plain plugin only ever has one */
+                s32 paged = (m->errCode == 0x50414745u);
+                s32 page = (s32) m->count, base = paged ? (s32) m->index : 0;
+                s32 cnt = base + page, i, j, k;
                 if (cnt > GHOST_BROWSE_MAX) cnt = GHOST_BROWSE_MAX;
-                for (i = 0; i < cnt; i++) {
-                    for (k = 0; k < 12 && m->entries[i].name[k]; k++)
-                        sGB[i].name[k] = m->entries[i].name[k];
+                for (i = base, j = 0; i < cnt; i++, j++) {
+                    for (k = 0; k < 12 && m->entries[j].name[k]; k++)
+                        sGB[i].name[k] = m->entries[j].name[k];
                     sGB[i].name[k] = '\0';
-                    sGB[i].level  = (u8) m->entries[i].level;
-                    sGB[i].stars  = (u8) m->entries[i].stars;
-                    sGB[i].time   = (u16) m->entries[i].timeFrames;
-                    sGB[i].method = (u8) (m->entries[i].method & 0xFF);
-                    sGB[i].sub    = (u8) ((m->entries[i].method >> 8) & 1u);  /* bit8: in a per-level subfolder (DLL) vs legacy flat */
+                    sGB[i].level  = (u8) m->entries[j].level;
+                    sGB[i].stars  = (u8) m->entries[j].stars;
+                    sGB[i].time   = (u16) m->entries[j].timeFrames;
+                    sGB[i].method = (u8) (m->entries[j].method & 0xFF);
+                    sGB[i].sub    = (u8) ((m->entries[j].method >> 8) & 1u);  /* bit8: in a per-level subfolder (DLL) vs legacy flat */
                 }
                 sGBn = cnt;
+                if (paged && page == GMBX_LIST_MAX && cnt < GHOST_BROWSE_MAX) {
+                    ghost_mbx_next(0, (u32) cnt);    /* fetch the next page */
+                    ghost_mbx_submit(GMBX_CMD_LIST, 0u, 0u);
+                    return;
+                }
             }
             sGBState = 0;
         } else if (sGBState == 2) {                 /* LOAD finished */
