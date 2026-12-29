@@ -1,58 +1,45 @@
 # Ascension DX
 
-A Super Mario 64 practice ROM for console (N64 + SummerCart64) and emulator
-(Project64). Ascension DX continues
-[Ascension](https://github.com/csx-ally/Ascension) by Louis (csx-ally) and is
-built on the [sm64 decompilation](https://github.com/n64decomp/sm64).
+A Super Mario 64 practice ROM for Project64 and for console (N64 with
+SummerCart64). Ascension DX continues
+[Ascension](https://github.com/csx-ally/Ascension) by Louis.
 
-**Status:** in development, no release yet.
+**Status:** version 1.1 is in testing. There is no download yet.
 
-## Features
+## What it does
 
-Inherited from Ascension:
-
-- Instant L-reset (level / warp / star), savestates, RTA and section timers
-- Ghost recording, replay and racing, with ghosts stored on SD (console) or via
-  the Ghost Bridge plugin (emulator)
+- Instant L-reset (level, warp, star), savestates, RTA and section timers
+- Ghosts: record, replay and race them, stored on SD (console) or on your PC
+  through the Ghost Bridge plugin (emulator)
 - Online mode: upload, browse and race ghosts from the community database
 - Practice menu with stage scenarios, HUD and font options
-- JP and US versions, each as a console and an emulator build
+- JP and US versions
 
-Planned for 1.1:
-
-- Setting for the star triple jump
-- Setting for holding the cap in hand
-- Fix for spawn displacement in Rainbow Ride and Bowser in the Dark World
-
-The Ghost Bridge program and plugin and the online server are not part of this
-repository.
+What 1.1 changes is listed in the [version history](VERSION_HISTORY.md).
 
 ## Building
 
-**This repository contains no ROMs and no extracted game assets.** Place your own
-legally dumped base ROM in the repository root:
+This repository contains **no ROMs and no extracted game assets**. Put your own
+legally dumped ROM in the repository root:
 
 ```
 baserom.jp.z64   and/or   baserom.us.z64
 ```
 
-Assets are extracted from it automatically on the first `make`. Build on Linux or
-WSL, from a path without spaces:
+Build on Linux or WSL, from a path without spaces:
 
 ```sh
-make VERSION=jp COMPARE=0 -j$(nproc)                  # JP console
-make VERSION=us COMPARE=0 -j$(nproc)                  # US console
-make VERSION=jp COMPARE=0 PRACTICE_EMU=1 -j$(nproc)   # JP emulator (PJ64)
-make VERSION=us COMPARE=0 PRACTICE_EMU=1 -j$(nproc)   # US emulator (PJ64)
+make VERSION=jp COMPARE=0 PRACTICE_EMU=1 -j$(nproc)   # emulator (Project64)
+make VERSION=jp COMPARE=0 -j$(nproc)                  # console
 ```
 
-Output: `build/<version>/sm64.<version>.z64` (practice patches applied). See the
-[sm64 decompilation](https://github.com/n64decomp/sm64) for the toolchain.
+Use `VERSION=us` for the US ROM. The result is `build/<version>/sm64.<version>.z64`
+(emulator builds: `build/<version>_emu/`). The toolchain is the one of the
+[sm64 decompilation](https://github.com/n64decomp/sm64). The practice code is in
+[`src/game/practice/`](src/game/practice).
 
-All practice code lives in `src/game/practice/`.
-
-The ghost billboard texture in this repository is a placeholder sprite
-(`src/game/practice/ghost_mario_tex.h`).
+The Ghost Bridge program and plugin and the online server are not part of this
+repository.
 
 ## Credits
 
@@ -62,10 +49,9 @@ The ghost billboard texture in this repository is a placeholder sprite
 
 ## License
 
-Changes made in Ascension DX are Copyright (C) 2026 DarknightLP702 and licensed
-under the [MIT License](LICENSE). The code taken over from Ascension and
-the sm64 decompilation was published under [CC0 1.0](LICENSE-CC0.md) and remains
-available under it in those repositories.
+Changes made in Ascension DX: [MIT](LICENSE), Copyright (C) 2026 DarknightLP702.
+The code taken over from Ascension and the sm64 decompilation was published under
+[CC0 1.0](LICENSE-CC0.md).
 
 This project is not affiliated with or endorsed by Nintendo. Super Mario 64 is a
 trademark of Nintendo. You must own the game to build and use this ROM.
