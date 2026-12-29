@@ -63,7 +63,7 @@ The ghost billboard texture in this repository is a placeholder sprite
 ## License
 
 Changes made in Ascension DX are Copyright (C) 2026 DarknightLP702 and licensed
-under the [GNU GPL v3](LICENSE) or later. The code taken over from Ascension and
+under the [MIT License](LICENSE). The code taken over from Ascension and
 the sm64 decompilation was published under [CC0 1.0](LICENSE-CC0.md) and remains
 available under it in those repositories.
 
