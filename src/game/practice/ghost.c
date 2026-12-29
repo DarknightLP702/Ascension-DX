@@ -1249,7 +1249,7 @@ static void ghost_offer_save(void) {
        -> don't offer at all (server enforces the same). */
     if (!ghost_combo_ok((s32) sRecCourse, (u32) sRecStars)) return;
     /* both SC64 (SD) and EMU (plugin bridge) can save now */
-    sSaveSel   = 0;                  /* default highlight = YES */
+    sSaveSel   = 1;                  /* default highlight = NO: a quick A must not save */
     sSaveDelay = GHOST_IS_BOWSER(sRecLevel) ? GHOST_BOWSER_GRACE : GHOST_SAVE_GRACE;
     sSaveQ     = 1;                  /* phase 1: grace countdown */
 }
@@ -2264,7 +2264,7 @@ static void ghost_race_begin_save(s32 raceAgain) {
             gGhostSaveRes = ghost_file_save(ghost_save_path());   /* autosave the race-run */
             ghost_race_post_save_exec();
         } else {
-            sSaveSel = 0;            /* default highlight = YES */
+            sSaveSel = 1;            /* default highlight = NO */
             sSaveQ   = 2;            /* MANUAL: straight to the SAVE GHOST? prompt (no grace) */
         }
     } else {
