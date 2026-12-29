@@ -10,6 +10,7 @@
 #include "practice_gfx.h"   /* record/replay overlay */
 #include "level_reset.h"    /* gResetMode, RESET_MODE_* (WARP excluded) */
 #include "sc64_sd.h"        /* SC64_SD_TEST_* (SD self-test overlay) */
+#include "ghost_records.h"
 #include "ghost_fs.h"       /* gfs_* (.uhg save/load) */
 #include "ghost_mbx.h"      /* EMU PJ64 plugin bridge mailbox */
 #include "ghost_online.h"   /* ONLINE upload (P3): stream the staged .uhg over USB */
@@ -1016,6 +1017,7 @@ s32 ghost_file_save(const char *path) {
        savestate taken mid-run. */
     if (gGhostBackend == GHOST_BACKEND_EMU && !ghost_relay_ac_ok()) return -14;
 #endif
+    ghost_records_note((s32) sRecCourse, ghost_record_method(), (s32) sRecStars, timeF);
 
     if (gGhostOnline) {
         ghost_online_upload_begin(p, total);
@@ -1239,6 +1241,18 @@ static void ghost_offer_blocked(s32 why) {
     sBlockedWhy   = why;
     sBlockedDelay = GHOST_SAVE_GRACE;    /* ~1 s after the run start, like the other popups */
     sBlockedQ     = 1;                   /* phase 1: grace countdown */
+}
+
+/* The timing method a run is filed under (GRABX stops like XCAM). */
+static s32 ghost_record_method(void) {
+    return (sRecMethod == TIMER_DISP_GRABX) ? TIMER_DISP_XCAM : sRecMethod;
+}
+
+/* ALWAYS saves every run, RECORD only a new best, MANUAL asks instead. */
+static s32 ghost_auto_save_wanted(s32 raceRun) {
+    if (gGhostSaveMode == GHOST_SAVE_ALWAYS) return 1;
+    return ghost_records_is_best((s32) sRecCourse, ghost_record_method(), (s32) sRecStars,
+                                 raceRun ? sMyTimeFrames : sRecTimeFrames);
 }
 
 /* A fresh live recording just finished (buffers still intact) — arm the post-run
@@ -2188,12 +2202,14 @@ void ghost_sd_test_run(void) {
    before it is written. L, a level exit or a savestate load inside that window used
    to drop it without a word, so write it first. MANUAL keeps asking as before. */
 static void ghost_flush_pending_autosave(void) {
-    if (gGhostSaveMode != GHOST_SAVE_ALWAYS || !gGhostsEnabled) return;
+    if (gGhostSaveMode == GHOST_SAVE_MANUAL || !gGhostsEnabled) return;
     if (sSaveQ == 1) {
         sSaveQ = 0;
+        if (!ghost_auto_save_wanted(0)) return;
         gGhostSaveRes = ghost_file_save(ghost_save_path());
     } else if (sRaceSaveReady) {
         sRaceSaveReady = 0;
+        if (!ghost_auto_save_wanted(1)) return;
         sSaveIsRace = 1;
         gGhostSaveRes = ghost_file_save(ghost_save_path());
         sSaveIsRace = 0;
@@ -2260,8 +2276,9 @@ static void ghost_race_begin_save(s32 raceAgain) {
     sRacePostSave = raceAgain ? 1 : 2;
     if (sRaceSaveReady) {
         sSaveIsRace = 1;
-        if (gGhostSaveMode == GHOST_SAVE_ALWAYS) {
-            gGhostSaveRes = ghost_file_save(ghost_save_path());   /* autosave the race-run */
+        if (gGhostSaveMode != GHOST_SAVE_MANUAL) {
+            if (ghost_auto_save_wanted(1))
+                gGhostSaveRes = ghost_file_save(ghost_save_path());   /* autosave the race-run */
             ghost_race_post_save_exec();
         } else {
             sSaveSel = 1;            /* default highlight = NO */
@@ -2275,6 +2292,7 @@ static void ghost_race_begin_save(s32 raceAgain) {
 void ghost_save_flow_tick(void) {
     ghost_mbx_tick();             /* EMU plugin-bridge async request poll */
     ghost_block_save_persist();   /* B: also clear the dirty flag in pause/cutscene modes */
+    ghost_records_tick();         /* load / store the best times when the mailbox is idle */
     if (!gGhostsEnabled) { sSaveQ = 0; sReplayQ = 0; sBlockedQ = 0; sSdDiagQ = 0; return; }
 
     /* SD DIAGNOSTIC popup (GHOSTS > SD TEST) — top priority; A/B dismisses after a
@@ -2304,8 +2322,9 @@ void ghost_save_flow_tick(void) {
     if (sSaveQ == 1) {                       /* grace countdown */
         if (sSaveDelay > 0) sSaveDelay--;
         if (sSaveDelay > 0) return;
-        if (gGhostSaveMode == GHOST_SAVE_ALWAYS) {
-            gGhostSaveRes = ghost_file_save(ghost_save_path());  /* autosave */
+        if (gGhostSaveMode != GHOST_SAVE_MANUAL) {
+            if (ghost_auto_save_wanted(0))
+                gGhostSaveRes = ghost_file_save(ghost_save_path());  /* autosave */
             sSaveQ = 0;                       /* existing SAVE OK overlay reports */
         } else {
             sSaveQ = 2;                       /* MANUAL: pop the prompt */
@@ -2624,7 +2643,8 @@ void ghost_render(s32 *br_y) {
         if (gGhostWrStatus != 1) pgfx_int(8 + 11 * PGFX_SP, 176, gGhostWrStatus);
     }
     if (gGhostSaveRes != 99) {
-        pgfx_str(8, 164, gGhostSaveRes == 0 ? "SAVE OK" : "SAVE FAIL");
+        pgfx_str(8, 164, gGhostSaveRes != 0 ? "SAVE FAIL"
+                      : gGhostSaveMode == GHOST_SAVE_RECORD ? "NEW RECORD" : "SAVE OK");
         if (gGhostSaveRes != 0) pgfx_int(8 + 10 * PGFX_SP, 164, gGhostSaveRes);
     }
     if (gGhostLoadRes != 99) {

@@ -594,7 +594,7 @@ static const SubItem sResetItems[] = {
    page arrive later.
    --------------------------------------------------------------------------- */
 #if PRACTICE_ENABLE_GHOSTS
-static const char *const sGhostSaveLabels[]    = { "MANUAL", "ALWAYS" };
+static const char *const sGhostSaveLabels[]    = { "MANUAL", "ALWAYS", "RECORD" };
 static const char *const sGhostRenderLabels[]  = { "CONSOLE", "FULL", "CONSOLE++" };
 static const char *const sGhostBackendLabels[] = { "N64", "EMU" };
 static const char *const sGhostSoundLabels[]   = { "NORMAL", "PITCH", "OFF" };
@@ -679,7 +679,7 @@ static const SubItem sGhostMiscItems[] = {
 static const SubItem sGhostItems[] = {
     { "GHOSTS",          STYPE_TOGGLE, &gGhostsEnabled,   0,0, 0, NULL,                NULL, NULL,            0 },
     { "  RECORD GHOST",  STYPE_TOGGLE, &gGhostRecordOn,   0,0, 0, NULL,                NULL, &gGhostsEnabled,  1, ghost_record_toggle_changed },
-    { "    SAVE",        STYPE_CYCLE,  &gGhostSaveMode,   0,0, 2, sGhostSaveLabels,    NULL, &sGhostSaveVis,  1 },
+    { "    SAVE",        STYPE_CYCLE,  &gGhostSaveMode,   0,0, 3, sGhostSaveLabels,    NULL, &sGhostSaveVis,  1 },
     { "  RACE RENDER", STYPE_CYCLE,  &gGhostRaceRender, 0,0, 3, sGhostRenderLabels,  NULL, &gGhostsEnabled, 1 },
     { "    TRANSPARENCY", STYPE_INT, &gGhostFullTransp, 0,224, 0, NULL,              NULL, &sGhostFullVis,  1 },
     { "  GHOST SOUNDS",STYPE_CYCLE,  &gGhostSoundPitch, 0,0, 3, sGhostSoundLabels,   NULL, &gGhostsEnabled, 1 },
