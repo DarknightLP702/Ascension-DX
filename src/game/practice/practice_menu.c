@@ -371,7 +371,8 @@ static const SubItem sHudItems[] = {
 #endif
 
 /* MARIO page extras (saved in practice_settings.c). */
-s32 gPracticeCapInHand = 0;   /* carry the cap instead of wearing it (looks only) */
+s32 gPracticeHoldItem = 0;    /* what Mario carries (looks only), see sHoldLabels */
+s32 gPracticeCapOnHead = 0;   /* HOLD ITEM = CAP: wear a cap as well */
 s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
 
 /* Switching it off takes the jump away again right away. */
@@ -390,9 +391,11 @@ static const char *const sMarioPresetLabels[] = {
     "CUSTOM", "LUIGI", "WARIO", "WALUIGI", "BLACK", "WHITE",
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
+static const char *const sHoldLabels[] = { "OFF", "CAP", "STAR", "1UP", "KEY", "RED COIN" };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "CAP IN HAND", STYPE_TOGGLE, &gPracticeCapInHand, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 6, sHoldLabels, NULL, NULL, 0 },
+    { "CAP ON HEAD", STYPE_TOGGLE, &gPracticeCapOnHead, 0,0, 0, NULL, NULL, &gPracticeHoldItem, 1 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */

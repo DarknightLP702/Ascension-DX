@@ -365,7 +365,7 @@ s32 practice_race_shadow_off(void) {
 
 /* DX settings (CUSTOMIZE > MARIO). Done from the practice segment because the
    vanilla game code has to stay byte-identical. */
-extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
+extern s32 gPracticeHoldItem, gPracticeCapOnHead, gPracticeStarJump;   /* practice_menu.c */
 
 static void practice_dx_before_objects(void) {
     if (gPracticeStarJump) {
@@ -373,14 +373,75 @@ static void practice_dx_before_objects(void) {
     }
 }
 
-/* CAP IN HAND is looks only: Mario's cap flags stay as they are, so damage, wing
-   cap flight and cap-stealing enemies behave as usual. */
+/* HOLD ITEM is looks only. 1 = the cap (Mario's cap flags stay as they are, so
+   damage, wing cap flight and cap-stealing enemies behave as usual), 2.. = a
+   model that every level has loaded. A real held object always wins: the game
+   only draws it, and only updates its throw position (HOLP), with the normal
+   hand. */
+Gfx *geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx);
+
+static struct Object sHoldDummy;   /* only the fields the renderer reads */
+
+/* model, scale, offset in the hand (quarter units) */
+static const struct { u8 model; f32 scale; s16 x, y, z; } sHoldModels[] = {
+    { MODEL_STAR,       0.30f, 200, 0, 40 },
+    { MODEL_1UP,        0.70f, 200, 0, 40 },
+    { MODEL_BOWSER_KEY, 0.20f, 200, 0, 40 },
+    { MODEL_RED_COIN,   0.60f, 200, 0, 40 },
+};
+
+/* stands in for the hand's held-object node function */
+static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx) {
+    struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
+    s32 i = gPracticeHoldItem - 2;
+
+    if (gMarioStates[0].heldObj == NULL && i >= 0 && i < (s32) ARRAY_COUNT(sHoldModels)) {
+        /* never call the game's function here: in the HELD_OBJ pass it would
+           overwrite the HOLP with the position of the decoration */
+        if (callContext == GEO_CONTEXT_RENDER) {
+            sHoldDummy.header.gfx.sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
+            vec3f_set(sHoldDummy.header.gfx.scale, sHoldModels[i].scale, sHoldModels[i].scale,
+                      sHoldModels[i].scale);
+            vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
+            node->objNode = &sHoldDummy;
+        }
+        return NULL;
+    }
+    return geo_switch_mario_hand_grab_pos(callContext, b, mtx);
+}
+
+/* Mario's graph is rebuilt on every level load, so hook it again each frame
+   (about 200 nodes). */
+static void practice_hook_hands(struct GraphNode *first) {
+    struct GraphNode *n = first;
+
+    if (first == NULL) return;
+    do {
+        if (n->type == GRAPH_NODE_TYPE_HELD_OBJ) {
+            struct GraphNodeHeldObject *held = (struct GraphNodeHeldObject *) n;
+            if (held->fnNode.func == geo_switch_mario_hand_grab_pos) {
+                held->fnNode.func = practice_hand_grab_pos;
+            }
+        }
+        practice_hook_hands(n->children);
+        n = n->next;
+    } while (n != first);
+}
+
 static void practice_dx_after_objects(void) {
-    if (gPracticeCapInHand && gMarioState != NULL && (gMarioState->flags & MARIO_CAP_ON_HEAD)) {
-        struct MarioBodyState *body = gMarioState->marioBodyState;
-        body->capState  = MARIO_HAS_DEFAULT_CAP_OFF;
-        body->handState = (gMarioState->flags & MARIO_WING_CAP) ? MARIO_HAND_HOLDING_WING_CAP
-                                                               : MARIO_HAND_HOLDING_CAP;
+    struct MarioState *m = gMarioState;
+
+    if (gPracticeHoldItem >= 2 && gLoadedGraphNodes != NULL) {
+        practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
+    }
+    if (gPracticeHoldItem == 1 && m != NULL && m->heldObj == NULL
+        && (m->flags & MARIO_CAP_ON_HEAD)) {
+        struct MarioBodyState *body = m->marioBodyState;
+        if (!gPracticeCapOnHead) {
+            body->capState = MARIO_HAS_DEFAULT_CAP_OFF;
+        }
+        body->handState = (m->flags & MARIO_WING_CAP) ? MARIO_HAND_HOLDING_WING_CAP
+                                                      : MARIO_HAND_HOLDING_CAP;
     }
 }
 
