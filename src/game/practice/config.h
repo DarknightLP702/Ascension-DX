@@ -113,4 +113,7 @@
 #define PRACTICE_FPS 30
 #endif
 
+// GHOSTS > ONLINE in the menu. Off while there is no server behind it.
+#define PRACTICE_ONLINE_MENU 0
+
 #endif // PRACTICE_CONFIG_H
