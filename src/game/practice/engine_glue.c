@@ -392,26 +392,32 @@ Gfx *geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *
 
 static struct Object sHoldDummy;   /* only the fields the renderer reads */
 
-/* model (or pet), scale, offset from the right hand (quarter units: sideways, up,
-   forward). billboard: a flat sprite, kept on the camera's side of Mario and
-   held in a fist. */
+/* where a decoration goes: in the right hand, on Mario's right shoulder or on
+   top of his head */
+enum { SEAT_HAND, SEAT_SHOULDER, SEAT_HEAD };
+/* how the hand carries it: open palm, closed fist */
+enum { GRIP_OPEN, GRIP_FIST };
+
+/* model (or pet), seat, grip, billboard (a flat sprite, kept on the camera's side
+   of Mario), scale, offset from the hand or the head joint (quarter units:
+   sideways, up, forward) */
 static const struct {
     s16 model;
     s8 pet;
-    u8 billboard;
+    u8 seat, grip, billboard;
     f32 scale;
     s16 x, y, z;
 } sHoldModels[] = {
-    { MODEL_STAR,       -1,          0, 0.35f, -130,  40,  90 },
-    { MODEL_1UP,        -1,          1, 0.70f,    0,   0,   0 },
-    { MODEL_BOWSER_KEY, -1,          0, 0.16f, -130,  20,  90 },
-    { MODEL_RED_COIN,   -1,          1, 0.70f,    0,   0,   0 },
-    { MODEL_NONE,       PET_PENGUIN, 0, 0.30f, -110, -20, 110 },
-    { MODEL_NONE,       PET_UKIKI,   0, 0.45f, -110, -20, 110 },
-    { MODEL_NONE,       PET_MIPS,    0, 0.45f, -110, -20, 110 },
-    { MODEL_NONE,       PET_BOO,     0, 0.22f, -140,  60, 110 },
-    { MODEL_NONE,       PET_MOLE,    0, 0.75f, -120, -20, 110 },
-    { MODEL_NONE,       PET_BAT,     0, 0.40f, -130,  40, 100 },
+    { MODEL_STAR,       -1,          SEAT_HAND,     GRIP_OPEN, 0, 0.35f, -130,  40,  90 },
+    { MODEL_1UP,        -1,          SEAT_HAND,     GRIP_FIST, 1, 0.70f,    0,   0,   0 },
+    { MODEL_BOWSER_KEY, -1,          SEAT_HAND,     GRIP_FIST, 0, 0.16f,  -40,  40,  30 },
+    { MODEL_RED_COIN,   -1,          SEAT_HAND,     GRIP_FIST, 1, 0.70f,    0,   0,   0 },
+    { MODEL_NONE,       PET_PENGUIN, SEAT_SHOULDER, GRIP_FIST, 0, 0.30f, -190,  30,   0 },
+    { MODEL_NONE,       PET_UKIKI,   SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -190,  30,   0 },
+    { MODEL_NONE,       PET_MIPS,    SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -190,  30,   0 },
+    { MODEL_NONE,       PET_BOO,     SEAT_HAND,     GRIP_OPEN, 0, 0.22f, -140,  60, 110 },
+    { MODEL_NONE,       PET_MOLE,    SEAT_HEAD,     GRIP_FIST, 0, 0.55f,    0, 330,   0 },
+    { MODEL_NONE,       PET_BAT,     SEAT_HAND,     GRIP_OPEN, 0, 0.40f, -130,  40, 100 },
 };
 
 /* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
@@ -419,7 +425,11 @@ static const struct {
 static s32 practice_hold_index(void) {
     s32 i = gPracticeHoldItem - 3;
 
-    if (gMarioStates[0].heldObj != NULL || i < 0 || i >= (s32) ARRAY_COUNT(sHoldModels)) {
+    if (i < 0 || i >= (s32) ARRAY_COUNT(sHoldModels)) {
+        return -1;
+    }
+    /* a real object needs the hand; a rider on shoulder or head can stay */
+    if (sHoldModels[i].seat == SEAT_HAND && gMarioStates[0].heldObj != NULL) {
         return -1;
     }
     if (sHoldModels[i].pet >= 0 && practice_pet_node(sHoldModels[i].pet) == NULL) {
@@ -431,28 +441,47 @@ static s32 practice_hold_index(void) {
 /* stands in for the hand's held-object node function */
 extern s32 gPracticeUkikiCap;
 
+/* the key's model lies flat along +x; this turns it shaft down, flat side out */
+static struct GraphNodeRotation sKeyTurn;
+
+/* point the dummy object at decoration i */
+static void practice_fill_dummy(s32 i) {
+    struct GraphNodeObject *gfx = &sHoldDummy.header.gfx;
+    s32 pet = sHoldModels[i].pet;
+
+    gfx->node.flags = GRAPH_RENDER_ACTIVE;
+    if (pet >= 0) {
+        gfx->sharedChild = practice_pet_node(pet);
+        gfx->node.flags |= GRAPH_RENDER_HAS_ANIMATION;
+        practice_pet_animate(gfx, pet, FALSE);
+    } else {
+        gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
+        gfx->animInfo.curAnim = NULL;
+        if (sHoldModels[i].model == MODEL_BOWSER_KEY && gfx->sharedChild != NULL) {
+            Vec3s turn;
+
+            vec3s_set(turn, 0, 0x4000, -0x4000);
+            init_graph_node_rotation(NULL, &sKeyTurn, LAYER_OPAQUE, NULL, turn);
+            /* only borrow the model as a child: its own links stay untouched */
+            sKeyTurn.node.children = gfx->sharedChild;
+            gfx->sharedChild = &sKeyTurn.node;
+        }
+    }
+    vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale, sHoldModels[i].scale);
+    sHoldDummy.oOpacity = 255;
+    sHoldDummy.oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && pet == PET_UKIKI)
+                            ? UKIKI_ANIM_STATE_CAP_ON : 0;
+}
+
 static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx) {
     struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
     s32 i = practice_hold_index();
 
-    if (i >= 0) {
+    if (i >= 0 && sHoldModels[i].seat == SEAT_HAND) {
         /* never call the game's function here: in the HELD_OBJ pass it would
            overwrite the HOLP with the position of the decoration */
         if (callContext == GEO_CONTEXT_RENDER) {
-            struct GraphNodeObject *gfx = &sHoldDummy.header.gfx;
-            s32 pet = sHoldModels[i].pet;
-
-            gfx->node.flags = GRAPH_RENDER_ACTIVE;
-            if (pet >= 0) {
-                gfx->sharedChild = practice_pet_node(pet);
-                gfx->node.flags |= GRAPH_RENDER_HAS_ANIMATION;
-                practice_pet_animate(gfx, pet, FALSE);
-            } else {
-                gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
-                gfx->animInfo.curAnim = NULL;
-            }
-            vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale,
-                      sHoldModels[i].scale);
+            practice_fill_dummy(i);
             if (sHoldModels[i].billboard) {
                 /* around Mario's middle, a step towards the camera */
                 struct MarioState *m = &gMarioStates[0];
@@ -463,14 +492,58 @@ static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *m
             } else {
                 vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
             }
-            sHoldDummy.oOpacity = 255;
-            sHoldDummy.oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && pet == PET_UKIKI)
-                                    ? UKIKI_ANIM_STATE_CAP_ON : 0;
             node->objNode = &sHoldDummy;
         }
         return NULL;
     }
     return geo_switch_mario_hand_grab_pos(callContext, b, mtx);
+}
+
+/* Riders hang from Mario's head joint as extra held-object nodes: the renderer
+   then draws them at the joint, upright, with their own animation. One node per
+   head in Mario's graph (detail levels and cap variants). */
+#define RIDER_NODES 12
+static struct GraphNodeHeldObject sRiders[RIDER_NODES];
+static s32 sRiderCount;
+
+static Gfx *practice_rider_pos(s32 callContext, struct GraphNode *b, UNUSED Mat4 *mtx) {
+    struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
+
+    if (callContext == GEO_CONTEXT_RENDER) {
+        s32 i = practice_hold_index();
+
+        node->objNode = NULL;
+        if (i >= 0 && sHoldModels[i].seat != SEAT_HAND && gMarioObject != NULL
+            && gCurGraphNodeObject == &gMarioObject->header.gfx) {
+            practice_fill_dummy(i);
+            vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
+            node->objNode = &sHoldDummy;
+        }
+    }
+    return NULL;
+}
+
+static void practice_seat_rider(struct GraphNode *joint) {
+    struct GraphNode *child = joint->children;
+    struct GraphNodeHeldObject *rider;
+    Vec3s zero;
+
+    if (child != NULL) {
+        do {
+            if (child->type == GRAPH_NODE_TYPE_HELD_OBJ
+                && (void *) ((struct GraphNodeHeldObject *) child)->fnNode.func
+                       == (void *) practice_rider_pos) {
+                sRiderCount++;
+                return;                 /* already there */
+            }
+            child = child->next;
+        } while (child != joint->children);
+    }
+    if (sRiderCount >= RIDER_NODES) return;
+    rider = &sRiders[sRiderCount++];
+    vec3s_set(zero, 0, 0, 0);
+    init_graph_node_held_object(NULL, rider, NULL, zero, (GraphNodeFunc) practice_rider_pos, 0);
+    geo_add_child(joint, &rider->fnNode.node);
 }
 
 /* Mario's graph is rebuilt on every level load, so hook it again each frame
@@ -480,6 +553,12 @@ static void practice_hook_hands(struct GraphNode *first) {
 
     if (first == NULL) return;
     do {
+        if (n->type == GRAPH_NODE_TYPE_GENERATED_LIST
+            && (void *) ((struct GraphNodeGenerated *) n)->fnNode.func
+                   == (void *) geo_mario_head_rotation
+            && n->next->type == GRAPH_NODE_TYPE_ROTATION) {
+            practice_seat_rider(n->next);      /* the joint right after it */
+        }
         if (n->type == GRAPH_NODE_TYPE_HELD_OBJ) {
             struct GraphNodeHeldObject *held = (struct GraphNodeHeldObject *) n;
             if ((void *) held->fnNode.func == (void *) geo_switch_mario_hand_grab_pos) {
@@ -644,10 +723,12 @@ static void practice_dx_after_objects(void) {
     }
 
     if (gPracticeHoldItem >= 3 && gLoadedGraphNodes != NULL) {
+        sRiderCount = 0;
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
     }
     /* carry it on the open hand instead of a fist */
-    if (practice_hold_index() >= 0 && !sHoldModels[practice_hold_index()].billboard && m != NULL
+    if (practice_hold_index() >= 0 && sHoldModels[practice_hold_index()].grip == GRIP_OPEN
+        && m != NULL
         && m->marioBodyState->handState == MARIO_HAND_FISTS) {
         m->marioBodyState->handState = MARIO_HAND_OPEN;
     }
