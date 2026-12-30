@@ -6,6 +6,7 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 
 - **CAP IN HAND** is now **HOLD ITEM**: cap, star, 1UP, key, red coin,
   baby penguin (CCM, SL) Ukiki (TTM, HMC) or MIPS (castle), looks only
+- New setting **FOLLOWER**: a baby penguin, Ukiki or MIPS walks behind Mario
 - New setting **CAP ON HEAD**: keep wearing the cap while Mario holds it
 - Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
   position (HOLP) did not update

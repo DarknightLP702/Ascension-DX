@@ -29,6 +29,7 @@
 #include "../../../include/dialog_ids.h"
 #include "../../../include/seq_ids.h"
 #include "../../../include/model_ids.h"
+#include "../../../include/behavior_data.h"      /* bhvStaticObject */
 #include "../../../actors/group6.h"            /* penguin animations */
 #include "../../../actors/group7.h"            /* ukiki animations */
 #include "../../../actors/group15.h"           /* MIPS animations */
@@ -400,17 +401,17 @@ static const struct {
     f32 scale;
     s16 x, y, z;
     const struct Animation *const *anim;
-    u8 level1, level2;
+    u8 level1, level2, fist;   /* fist: flat sprites only show with it */
 } sHoldModels[] = {
     { MODEL_STAR,       0.35f, -130,  40, 90, NULL, 0, 0 },
-    { MODEL_1UP,        0.80f, -190,  90, 130, NULL, 0, 0 },
+    { MODEL_1UP,        0.70f,  220,   0,  90, NULL, 0, 0, 1 },
     { MODEL_BOWSER_KEY, 0.16f, -130,  20, 90, NULL, 0, 0 },
-    { MODEL_RED_COIN,   0.80f, -190,  40, 130, NULL, 0, 0 },
-    { MODEL_PENGUIN,    0.30f, -170, -20, 110,
+    { MODEL_RED_COIN,   0.70f,  220,   0,  90, NULL, 0, 0, 1 },
+    { MODEL_PENGUIN,    0.30f, -110, -20, 110,
       &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL },
-    { MODEL_UKIKI,      0.45f, -170, -20, 110,
+    { MODEL_UKIKI,      0.45f, -110, -20, 110,
       &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC },
-    { MODEL_MIPS,       0.45f, -170, -20, 110,
+    { MODEL_MIPS,       0.45f, -110, -20, 110,
       &mips_seg6_anims_06015634[0], LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS },
 };
 
@@ -476,14 +477,121 @@ static void practice_hook_hands(struct GraphNode *first) {
     } while (n != first);
 }
 
+/* FOLLOWER (looks only): a creature that walks Mario's path a few steps behind,
+   like the partner in the Pokemon games. It is a plain static object: no
+   collision, no interaction. It does take one object slot while it is on. */
+extern s32 gPracticeFollower;   /* practice_menu.c */
+
+#define FOLLOW_MARK   0x464F4C57
+#define FOLLOW_CRUMBS 64
+#define FOLLOW_GAP    190.0f
+
+static const struct {
+    u8 model, level1, level2, walk, idle;
+    f32 scale;
+    const struct Animation *const *anims;
+} sFollowers[] = {
+    { MODEL_PENGUIN, LEVEL_CCM, LEVEL_SL, PENGUIN_ANIM_WALK, PENGUIN_ANIM_IDLE, 1.0f,
+      penguin_seg5_anims_05008B74 },
+    { MODEL_UKIKI, LEVEL_TTM, LEVEL_HMC, UKIKI_ANIM_RUN, UKIKI_ANIM_ITCH, 1.0f,
+      ukiki_seg5_anims_05015784 },
+    { MODEL_MIPS, LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS, 1, 0, 2.0f,
+      mips_seg6_anims_06015634 },
+};
+
+static struct Object *sFollowObj;
+static f32 sCrumb[FOLLOW_CRUMBS][3];
+static s32 sCrumbHead, sCrumbCount;
+
+static s32 follower_alive(void) {
+    return sFollowObj != NULL && sFollowObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
+           && sFollowObj->behavior == segmented_to_virtual(bhvStaticObject)
+           && sFollowObj->oBehParams == FOLLOW_MARK;
+}
+
+static void practice_follower_update(void) {
+    struct MarioState *m = gMarioState;
+    s32 i = gPracticeFollower - 1;
+    s32 k, moving = FALSE;
+    f32 left = FOLLOW_GAP;
+    f32 pos[3], prev[3], dx, dy, dz, d;
+    struct Object *o;
+
+    if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
+        || (gCurrLevelNum != sFollowers[i].level1 && gCurrLevelNum != sFollowers[i].level2)) {
+        if (follower_alive()) {
+            obj_mark_for_deletion(sFollowObj);
+        }
+        sFollowObj = NULL;
+        sCrumbCount = 0;
+        return;
+    }
+
+    /* drop a crumb whenever Mario has moved; start over after a warp */
+    dx = m->pos[0] - sCrumb[sCrumbHead][0];
+    dy = m->pos[1] - sCrumb[sCrumbHead][1];
+    dz = m->pos[2] - sCrumb[sCrumbHead][2];
+    d = dx * dx + dy * dy + dz * dz;
+    if (sCrumbCount == 0 || d > 600.0f * 600.0f) {
+        sCrumbCount = 1;
+        sCrumbHead = 0;
+        vec3f_set(sCrumb[0], m->pos[0], m->pos[1], m->pos[2]);
+    } else if (d > 8.0f * 8.0f) {
+        sCrumbHead = (sCrumbHead + 1) % FOLLOW_CRUMBS;
+        vec3f_set(sCrumb[sCrumbHead], m->pos[0], m->pos[1], m->pos[2]);
+        if (sCrumbCount < FOLLOW_CRUMBS) sCrumbCount++;
+        moving = TRUE;
+    }
+
+    /* walk back along the path until the gap is used up */
+    vec3f_set(prev, m->pos[0], m->pos[1], m->pos[2]);
+    vec3f_set(pos, prev[0], prev[1], prev[2]);
+    for (k = 0; k < sCrumbCount; k++) {
+        f32 *c = sCrumb[(sCrumbHead + FOLLOW_CRUMBS - k) % FOLLOW_CRUMBS];
+        dx = c[0] - prev[0];
+        dy = c[1] - prev[1];
+        dz = c[2] - prev[2];
+        d = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (d >= left && d > 0.0f) {
+            vec3f_set(pos, prev[0] + dx * left / d, prev[1] + dy * left / d,
+                      prev[2] + dz * left / d);
+            left = 0.0f;
+            break;
+        }
+        left -= d;
+        vec3f_set(prev, c[0], c[1], c[2]);
+        vec3f_set(pos, c[0], c[1], c[2]);
+    }
+
+    if (!follower_alive()) {
+        sFollowObj = spawn_object(m->marioObj, sFollowers[i].model, bhvStaticObject);
+        if (sFollowObj == NULL) return;
+        sFollowObj->oBehParams = FOLLOW_MARK;
+    }
+    o = sFollowObj;
+    o->header.gfx.sharedChild = gLoadedGraphNodes[sFollowers[i].model];
+    geo_obj_init_animation(&o->header.gfx, (struct Animation **)
+        &sFollowers[i].anims[moving ? sFollowers[i].walk : sFollowers[i].idle]);
+    o->oPosX = pos[0];
+    o->oPosY = pos[1];
+    o->oPosZ = pos[2];
+    o->oFaceAngleYaw = atan2s(m->pos[2] - pos[2], m->pos[0] - pos[0]);
+    vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
+    vec3s_set(o->header.gfx.angle, 0, o->oFaceAngleYaw, 0);
+    vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
+              sFollowers[i].scale);
+}
+
 static void practice_dx_after_objects(void) {
     struct MarioState *m = gMarioState;
+
+    practice_follower_update();
 
     if (gPracticeHoldItem >= 2 && gLoadedGraphNodes != NULL) {
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
     }
     /* carry it on the open hand instead of a fist */
-    if (practice_hold_index() >= 0 && m != NULL
+    if (practice_hold_index() >= 0 && !sHoldModels[practice_hold_index()].fist && m != NULL
         && m->marioBodyState->handState == MARIO_HAND_FISTS) {
         m->marioBodyState->handState = MARIO_HAND_OPEN;
     }
