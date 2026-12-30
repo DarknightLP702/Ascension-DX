@@ -607,6 +607,10 @@ static void practice_follower_update(void) {
         pos[1] = o->oHomeY = o->oHomeY + ey * 0.25f;
         pos[2] = o->oPosZ + ez * 0.25f;
     }
+    if (sFollowers[i].pet == PET_MOLE && moving) {   /* no walk cycle: it hops */
+        f32 hop = sins((u16)(gGlobalTimer * 0x1000));
+        pos[1] += 35.0f * (hop < 0.0f ? -hop : hop);
+    }
     if (sFollowers[i].hover > 0.0f) {   /* a flyer floats and bobs */
         pos[1] += sFollowers[i].hover + 12.0f * sins((u16)(gGlobalTimer * 0x500));
     }

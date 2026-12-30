@@ -62,11 +62,11 @@ static const struct CapFit {
     Vec3s pos, rot;               /* rot in degrees */
     f32 scale;
 } sCapFit[PET_COUNT] = {   /* in PracticePet order */
-    { JOINT_AT,               { 0, 111, -19 }, { 0, 130, 0 },  { 0, 0, 0 },     0.9f },   /* PET_PENGUIN */
+    { JOINT_AT,               { 0, 111, -19 }, { 0, 100, 0 },  { 0, 0, 0 },     0.9f },   /* PET_PENGUIN */
     { JOINT_NONE,             { 0, 0, 0 },     { 0, 0, 0 },   { 0, 0, 0 },     0.0f },   /* PET_UKIKI */
     { JOINT_AT,               { 64, 0, 0 },    { 120, 0, 0 }, { -90, -90, 0 }, 0.8f },   /* PET_MIPS */
     { JOINT_SCALE,            { 0, 0, 0 },     { 0, 100, 0 }, { 0, 0, 0 },     1.0f },   /* PET_BOO */
-    { JOINT_AT,               { 116, 0, 0 },   { 190, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_MOLE */
+    { JOINT_AT,               { 116, 0, 0 },   { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_MOLE */
     { JOINT_BILLBOARD_PARENT, { 0, 0, 0 },     { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_BAT */
 };
 
@@ -385,7 +385,7 @@ static void load_into(struct PetSlot *slot, s32 pet) {
           UKIKI_ANIM_ITCH, UKIKI_ANIM_RUN },
         { ROM(group15), 0x06, 0x0D, mips_geo, mips_seg6_anims_06015634, 0, 1 },
         { ROM(group9),  0x05, 0x0C, boo_geo, NULL, 0, 0 },
-        { ROM(group6),  0x05, 0x0C, monty_mole_geo, monty_mole_seg5_anims_05007248, 1, 1 },
+        { ROM(group6),  0x05, 0x0C, monty_mole_geo, monty_mole_seg5_anims_05007248, 3, 3 },
         { ROM(group17), 0x06, 0x0D, swoop_geo, swoop_seg6_anims_060070D0, 0, 0 },
     };
 #undef ROM
