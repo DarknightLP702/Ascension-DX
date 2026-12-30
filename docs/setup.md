@@ -14,10 +14,17 @@ Use a patch from the `Patches/EMU` folder.
 
 ### Ghost Bridge
 Saving ghosts and settings on the emulator needs Louis' **Ghost Bridge** plugin. It is in the release ZIP, with
-Louis' permission: install it as `GhostBridge_DLL/INSTALL.txt` says. Already installed? Keep it.
+Louis' permission. Already installed? Keep it. Otherwise, with Project64 closed, in the `Plugin` folder:
 
-Online ghosts are not available at the moment, because the website behind them is gone. Skip the online part of that
-file and leave **ONLINE** in the GHOSTS menu **OFF**: while it is on, ghosts are not saved on your PC.
+1. Rename your `RSP.dll` to `RSP_real.dll`.
+2. Copy `GhostBridge_DLL/ghost_bridge_rsp.dll` from the ZIP there and name it `RSP.dll`.
+3. Copy `GhostBridge_DLL/ghost_bridge.ini` there. It must say `real_rsp=RSP_real.dll` (the name of your old plugin).
+
+A black screen means the name after `real_rsp=` is wrong. A Project64 savestate locks ghost recording until you restart
+Project64; the ROM's own savestates do not.
+
+Online ghosts are not available at the moment. Leave **ONLINE** in the GHOSTS menu **OFF**: while it is on, ghosts are
+not saved on your PC.
 
 ### Ghost Pager
 The Ghost Bridge lists at most 64 ghosts. Ghost Pager shows all of them. With Project64 closed, in the `Plugin` folder:
