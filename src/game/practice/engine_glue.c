@@ -515,14 +515,20 @@ static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *m
 /* Riders hang from Mario's head joint as extra held-object nodes: the renderer
    then draws them at the joint, upright, with their own animation. One node per
    head in Mario's graph (detail levels and cap variants). */
-#define RIDER_NODES 12
+#define RIDER_NODES 24      /* two per head: decoration and flying follower */
+/* the follower that sits on Mario's back while Mario flies, or NULL */
+static struct Object *sBackRider;
 static struct GraphNodeHeldObject sRiders[RIDER_NODES];
 static s32 sRiderCount;
 
 static Gfx *practice_rider_pos(s32 callContext, struct GraphNode *b, UNUSED Mat4 *mtx) {
     struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
 
-    if (callContext == GEO_CONTEXT_RENDER) {
+    if (callContext == GEO_CONTEXT_RENDER && node->playerIndex != 0) {
+        node->objNode = gCurGraphNodeObject == &gMarioObject->header.gfx ? sBackRider : NULL;
+        /* from the head joint: down the spine and out from the back */
+        vec3s_set(node->translation, 0, -110, -120);
+    } else if (callContext == GEO_CONTEXT_RENDER) {
         s32 i = practice_hold_index();
 
         node->objNode = NULL;
@@ -540,23 +546,26 @@ static void practice_seat_rider(struct GraphNode *joint) {
     struct GraphNode *child = joint->children;
     struct GraphNodeHeldObject *rider;
     Vec3s zero;
+    s32 k;
 
     if (child != NULL) {
         do {
             if (child->type == GRAPH_NODE_TYPE_HELD_OBJ
                 && (void *) ((struct GraphNodeHeldObject *) child)->fnNode.func
                        == (void *) practice_rider_pos) {
-                sRiderCount++;
+                sRiderCount += 2;
                 return;                 /* already there */
             }
             child = child->next;
         } while (child != joint->children);
     }
-    if (sRiderCount >= RIDER_NODES) return;
-    rider = &sRiders[sRiderCount++];
+    if (sRiderCount + 2 > RIDER_NODES) return;
     vec3s_set(zero, 0, 0, 0);
-    init_graph_node_held_object(NULL, rider, NULL, zero, (GraphNodeFunc) practice_rider_pos, 0);
-    geo_add_child(joint, &rider->fnNode.node);
+    for (k = 0; k < 2; k++) {
+        rider = &sRiders[sRiderCount++];
+        init_graph_node_held_object(NULL, rider, NULL, zero, (GraphNodeFunc) practice_rider_pos, k);
+        geo_add_child(joint, &rider->fnNode.node);
+    }
 }
 
 /* Mario's graph is rebuilt on every level load, so hook it again each frame
@@ -634,6 +643,7 @@ void practice_drop_followers(void) {
         }
     }
     sFollowObj = NULL;
+    sBackRider = NULL;
     sCrumbCount = 0;
 }
 
@@ -648,6 +658,7 @@ static void practice_follower_update(void) {
     s16 roll;
     s16 pitch;
 
+    sBackRider = NULL;
     if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
         || practice_pet_node(sFollowers[i].pet) == NULL) {
         if (follower_alive()) {
@@ -820,6 +831,20 @@ static void practice_follower_update(void) {
     vec3s_set(o->header.gfx.angle, pitch, o->oFaceAngleYaw, roll);
     vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
               sFollowers[i].scale);
+
+    /* Mario flies: who cannot fly sits on Mario's back. The penguin is the
+       exception and keeps trailing behind on its belly. */
+    o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
+    if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN
+        && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP)) {
+        f32 small = sFollowers[i].scale * 0.55f;
+
+        vec3f_set(o->header.gfx.scale, small, small, small);
+        practice_pet_animate(&o->header.gfx, sFollowers[i].pet, PET_STAND);
+        /* drawn at the joint instead of on its own */
+        o->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
+        sBackRider = o;
+    }
 }
 
 static void practice_dx_after_objects(void) {
@@ -840,7 +865,7 @@ static void practice_dx_after_objects(void) {
         m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;
     }
 
-    if (gPracticeHoldItem >= 3 && gLoadedGraphNodes != NULL) {
+    if ((gPracticeHoldItem >= 3 || sBackRider != NULL) && gLoadedGraphNodes != NULL) {
         sRiderCount = 0;
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
     }
