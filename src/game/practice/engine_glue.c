@@ -394,13 +394,13 @@ static const struct {
     const struct Animation *const *anim;
     u8 level1, level2;
 } sHoldModels[] = {
-    { MODEL_STAR,       0.35f, 20, 170,  40, NULL, 0, 0 },
-    { MODEL_1UP,        0.70f, 20, 110,  40, NULL, 0, 0 },
-    { MODEL_BOWSER_KEY, 0.22f, 20, 120,  40, NULL, 0, 0 },
-    { MODEL_RED_COIN,   0.60f, 20,  90,  40, NULL, 0, 0 },
-    { MODEL_PENGUIN,    0.30f, 20,  90,  40,
+    { MODEL_STAR,       0.35f, -130,  40, 90, NULL, 0, 0 },
+    { MODEL_1UP,        0.70f, -130, -20, 90, NULL, 0, 0 },
+    { MODEL_BOWSER_KEY, 0.22f, -130,   0, 90, NULL, 0, 0 },
+    { MODEL_RED_COIN,   0.60f, -130, -60, 90, NULL, 0, 0 },
+    { MODEL_PENGUIN,    0.30f, -130, -60, 90,
       &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL },
-    { MODEL_UKIKI,      0.45f, 20,  90,  40,
+    { MODEL_UKIKI,      0.45f, -130, -60, 90,
       &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC },
 };
 
