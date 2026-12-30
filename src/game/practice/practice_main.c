@@ -710,6 +710,23 @@ void practice_global_update(void) {
     pressed = gPlayer1Controller->buttonPressed;
     wasOpen = gPracticeMenuOpenHot;
 
+    /* Pet hotkeys on controller port 2, which the game does not use. On an
+       emulator, bind two keyboard keys to that port's A (next follower) and
+       B (pet cap: off, head, back). */
+    if (!wasOpen) {
+        extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
+        u16 p2 = gPlayer2Controller->buttonPressed;
+
+        if (p2 & A_BUTTON) {
+            gPracticeFollower = (gPracticeFollower + 1) % 8;
+            settings_mark_dirty();
+        }
+        if (p2 & B_BUTTON) {
+            gPracticeUkikiCap = (gPracticeUkikiCap + 1) % 3;
+            settings_mark_dirty();
+        }
+    }
+
     /* DPAD-Down opens the menu from any state (but not while the SAVE GHOST?
        popup owns the input — it handles its own A/B/left-right). */
     if ((pressed & D_JPAD) && !wasOpen
