@@ -710,18 +710,27 @@ void practice_global_update(void) {
     pressed = gPlayer1Controller->buttonPressed;
     wasOpen = gPracticeMenuOpenHot;
 
-    /* Pet hotkeys on controller port 2, which the game does not use. On an
-       emulator, bind two keyboard keys to that port's A (next follower) and
-       B (pet cap: off, head, back). */
+    /* Pet hotkeys: next follower, and pet cap (off, head, back).
+       Port 2 (unused by the game): A and B, to bind to keyboard keys.
+       Port 1: D-pad Up and Z + Up, only while Up is not the savestate load. */
     if (!wasOpen) {
         extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
         u16 p2 = gPlayer2Controller->buttonPressed;
+        s32 next = (p2 & A_BUTTON) != 0;
+        s32 cap = (p2 & B_BUTTON) != 0;
 
-        if (p2 & A_BUTTON) {
+#if PRACTICE_ENABLE_SAVESTATES
+        if ((pressed & U_JPAD)
+            && (gSavestateLoadMethod != 0 || !gSavestatesEnabled)) {
+            if (gPlayer1Controller->buttonDown & Z_TRIG) cap = 1;
+            else next = 1;
+        }
+#endif
+        if (next) {
             gPracticeFollower = (gPracticeFollower + 1) % 8;
             settings_mark_dirty();
         }
-        if (p2 & B_BUTTON) {
+        if (cap) {
             gPracticeUkikiCap = (gPracticeUkikiCap + 1) % 3;
             settings_mark_dirty();
         }

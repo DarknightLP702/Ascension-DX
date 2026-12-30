@@ -16,7 +16,8 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - Followers stay on top of the ground on slopes and ledges; MIPS and the sliding
   penguin lean with the slope
 - Pet hotkeys on controller port 2: A switches to the next follower, B switches the
-  pet cap (off, head, back). On an emulator, bind any two keys, for example N and M
+  pet cap (off, head, back). On an emulator, bind any two keys, for example N and M.
+  With LOAD METHOD on 4x C, D-pad Up and Z + Up do the same on controller 1
 - New setting **PET CAP**: the held or following pet wears Mario's cap on its
   head or strapped to its back, in your cap colour; Mario goes without it
 - Pets appear in every level: only the chosen models are loaded from your own
