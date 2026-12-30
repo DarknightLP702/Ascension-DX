@@ -528,7 +528,7 @@ static Gfx *practice_rider_pos(s32 callContext, struct GraphNode *b, UNUSED Mat4
     if (callContext == GEO_CONTEXT_RENDER && node->playerIndex != 0) {
         node->objNode = gCurGraphNodeObject == &gMarioObject->header.gfx ? sBackRider : NULL;
         /* from the head joint, along Mario's own axes: back and up */
-        vec3s_set(node->translation, 0, 40, -240);
+        vec3s_set(node->translation, 0, 10, -250);
     } else if (callContext == GEO_CONTEXT_RENDER) {
         s32 i = practice_hold_index();
 
@@ -844,7 +844,7 @@ static void practice_follower_update(void) {
     if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN
         && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP
             || (m->action & ACT_FLAG_SWIMMING))) {
-        f32 small = sFollowers[i].scale * 0.55f;
+        f32 small = sFollowers[i].scale * 0.62f;
 
         vec3f_set(o->header.gfx.scale, small, small, small);
         practice_pet_animate(&o->header.gfx, sFollowers[i].pet, PET_STAND);
@@ -852,7 +852,7 @@ static void practice_follower_update(void) {
         if (o->header.gfx.sharedChild != NULL) {
             Vec3s lean;
 
-            vec3s_set(lean, 0x3000, 0, 0);
+            vec3s_set(lean, 0x3800, 0, 0);
             init_graph_node_rotation(NULL, &sBackTurn, LAYER_OPAQUE, NULL, lean);
             /* only borrow the model as a child: its own links stay untouched */
             sBackTurn.node.children = o->header.gfx.sharedChild;
