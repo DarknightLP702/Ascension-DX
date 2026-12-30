@@ -526,8 +526,8 @@ static Gfx *practice_rider_pos(s32 callContext, struct GraphNode *b, UNUSED Mat4
 
     if (callContext == GEO_CONTEXT_RENDER && node->playerIndex != 0) {
         node->objNode = gCurGraphNodeObject == &gMarioObject->header.gfx ? sBackRider : NULL;
-        /* from the head joint: down the spine and out from the back */
-        vec3s_set(node->translation, 0, -110, -120);
+        /* from the head joint, along Mario's own axes: back and up */
+        vec3s_set(node->translation, 0, 100, -220);
     } else if (callContext == GEO_CONTEXT_RENDER) {
         s32 i = practice_hold_index();
 
@@ -744,7 +744,7 @@ static void practice_follower_update(void) {
                 move = PET_SLIDE;
             }
             /* and whenever Mario dives or goes down a slide */
-            if (airborne || m->action == ACT_DIVE || m->action == ACT_DIVE_SLIDE
+            if (airborne || (m->action & ACT_FLAG_SWIMMING) || m->action == ACT_DIVE || m->action == ACT_DIVE_SLIDE
                 || (m->action & ACT_FLAG_BUTT_OR_STOMACH_SLIDE)) {
                 move = PET_SLIDE;
             }
@@ -805,6 +805,11 @@ static void practice_follower_update(void) {
         }
     }
     o->oPosY = pos[1];
+    /* a swimming or flying penguin points where Mario points */
+    if (sFollowers[i].pet == PET_PENGUIN
+        && (m->action & ACT_FLAG_SWIMMING_OR_FLYING)) {
+        pitch = m->marioObj->header.gfx.angle[0];
+    }
     roll = 0;
     {
         /* Mario backflips or side flips: the follower does one too */
@@ -832,11 +837,12 @@ static void practice_follower_update(void) {
     vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
               sFollowers[i].scale);
 
-    /* Mario flies: who cannot fly sits on Mario's back. The penguin is the
-       exception and keeps trailing behind on its belly. */
+    /* Mario flies or swims: who can do neither sits on Mario's back. The
+       penguin keeps trailing behind on its belly, flyers keep flying. */
     o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
     if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN
-        && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP)) {
+        && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP
+            || (m->action & ACT_FLAG_SWIMMING))) {
         f32 small = sFollowers[i].scale * 0.55f;
 
         vec3f_set(o->header.gfx.scale, small, small, small);
