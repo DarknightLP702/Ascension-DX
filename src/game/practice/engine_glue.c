@@ -488,7 +488,7 @@ extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
 
 #define FOLLOW_MARK   0x464F4C57
 #define FOLLOW_CRUMBS 64
-#define FOLLOW_GAP    190.0f
+#define FOLLOW_GAP    220.0f
 
 static const struct {
     u8 model, level1, level2, walk, idle;
@@ -499,7 +499,7 @@ static const struct {
       penguin_seg5_anims_05008B74 },
     { MODEL_UKIKI, LEVEL_TTM, LEVEL_HMC, UKIKI_ANIM_RUN, UKIKI_ANIM_ITCH, 1.0f,
       ukiki_seg5_anims_05015784 },
-    { MODEL_MIPS, LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS, 1, 0, 2.0f,
+    { MODEL_MIPS, LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS, 1, 0, 1.0f,
       mips_seg6_anims_06015634 },
 };
 
