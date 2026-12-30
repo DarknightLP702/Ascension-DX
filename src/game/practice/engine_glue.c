@@ -839,11 +839,13 @@ static void practice_follower_update(void) {
               sFollowers[i].scale);
 
     /* Mario flies or swims: who can do neither sits on Mario's back. The
-       penguin keeps trailing behind on its belly, flyers keep flying. */
+       penguin keeps trailing behind on its belly, flyers keep flying, and
+       Ukiki swims along in the water. */
     o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
     if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN
         && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP
-            || (m->action & ACT_FLAG_SWIMMING))) {
+            || ((m->action & ACT_FLAG_SWIMMING)
+                && sFollowers[i].pet != PET_UKIKI))) {   /* it swims along */
         f32 small = sFollowers[i].scale * 0.62f;
 
         vec3f_set(o->header.gfx.scale, small, small, small);
