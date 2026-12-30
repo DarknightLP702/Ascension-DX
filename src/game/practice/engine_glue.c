@@ -627,12 +627,14 @@ static const struct {
     f32 scale;
     f32 hover;
     u8 beside;      /* flies next to Mario instead of following his path */
+    f32 shell;      /* size of its mini shell */
+    f32 seat;       /* how high it stands above the shell's own origin */
 } sFollowers[] = {
     { PET_PENGUIN, 1.0f,   0.0f, 0 },
-    { PET_UKIKI,   1.0f,   0.0f, 0 },
-    { PET_MIPS,    1.0f,   0.0f, 0 },
+    { PET_UKIKI,   1.0f,   0.0f, 0, 0.7f, 29.0f },
+    { PET_MIPS,    1.0f,   0.0f, 0, 0.7f, 29.0f },
     { PET_BOO,     0.45f, 70.0f, 0 },
-    { PET_MOLE,    1.5f,   0.0f, 0 },
+    { PET_MOLE,    1.5f,   0.0f, 0, 0.9f, 60.0f },
     { PET_BAT,     0.8f, 110.0f, 1 },
     { PET_OWL,     0.55f, 90.0f, 0 },
 };
@@ -644,7 +646,6 @@ static s32 sPlaced;     /* the follower has its start spot behind Mario */
 
 /* the small shell a walker rides while Mario is on one; exists only meanwhile */
 static struct Object *sMiniShell;
-#define MINI_SHELL_SCALE 0.7f
 
 static s32 marked_alive(struct Object *o) {
     return o != NULL && o->activeFlags != ACTIVE_FLAG_DEACTIVATED
@@ -662,7 +663,8 @@ static void mini_shell_remove(void) {
 }
 
 /* puts the shell under the follower; FALSE if there is no room for one */
-static s32 mini_shell_place(struct Object *mario, f32 *pos, s16 pitch, s16 yaw) {
+static s32 mini_shell_place(struct Object *mario, f32 *pos, s16 pitch, s16 yaw,
+                            f32 scale) {
     struct Object *o;
 
     if (!marked_alive(sMiniShell)) {
@@ -680,7 +682,7 @@ static s32 mini_shell_place(struct Object *mario, f32 *pos, s16 pitch, s16 yaw) 
     o->oPosZ = pos[2];
     vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
     vec3s_set(o->header.gfx.angle, pitch, yaw, 0);
-    vec3f_set(o->header.gfx.scale, MINI_SHELL_SCALE, MINI_SHELL_SCALE, MINI_SHELL_SCALE);
+    vec3f_set(o->header.gfx.scale, scale, scale, scale);
     return TRUE;
 }
 
@@ -805,6 +807,7 @@ static void practice_follower_update(void) {
         sFollowObj = spawn_object(m->marioObj, MODEL_NONE, bhvStaticObject);
         if (sFollowObj == NULL) return;
         sFollowObj->oHealth = FOLLOW_MARK;
+        if (sMiniShell == sFollowObj) sMiniShell = NULL;   /* its slot, after a cleared pool */
     }
     o = sFollowObj;
     /* only objects of the current area are drawn: go along with Mario */
@@ -934,9 +937,10 @@ static void practice_follower_update(void) {
     }
     if (!onShell) {
         mini_shell_remove();
-    } else if (mini_shell_place(m->marioObj, pos, pitch, o->oFaceAngleYaw)) {
+    } else if (mini_shell_place(m->marioObj, pos, pitch, o->oFaceAngleYaw,
+                                sFollowers[i].shell)) {
         /* stand on top of it, also when it tilts; the shell has the shadow */
-        f32 up = 42.0f * MINI_SHELL_SCALE;
+        f32 up = sFollowers[i].seat;
 
         pos[0] += up * sins(pitch) * sins(o->oFaceAngleYaw);
         pos[1] += up * coss(pitch);
