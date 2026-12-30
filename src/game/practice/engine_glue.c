@@ -31,6 +31,7 @@
 #include "../../../include/model_ids.h"
 #include "../../../actors/group6.h"            /* penguin animations */
 #include "../../../actors/group7.h"            /* ukiki animations */
+#include "../../../actors/group15.h"           /* MIPS animations */
 #include "../../../include/object_fields.h"
 #include "../../audio/external.h"
 #include "../level_update.h"
@@ -211,6 +212,9 @@ s32 practice_level_transition_active(void) {
  * from scratch (clear_objects, enemy/coin reinit, etc.).
  */
 void practice_full_level_reset_to(s16 level, s16 area, s16 warpNode, s16 arg) {
+    extern s32 gPracticeClearPlatform;
+
+    gPracticeClearPlatform = 1;   /* every practice reload, see below */
     sWarpDest.type     = WARP_TYPE_CHANGE_LEVEL;
     sWarpDest.levelNum = level;
     sWarpDest.areaIdx  = area;
@@ -262,6 +266,10 @@ void practice_fast_area_reset_to(s16 area, s16 warpNode, s16 arg, s16 whiteFade)
        aborted the queued warp) is wiped by the next fast warp, and ghost RACE/REPLAY
        restarts — which call here but never set the flag — can never run the pool clear. */
     gPracticeInstantFullReset = 0;
+    {
+        extern s32 gPracticeClearPlatform;
+        gPracticeClearPlatform = 1;   /* ghost restarts and menu warps too */
+    }
     sWarpDest.type     = WARP_TYPE_CHANGE_AREA;
     sWarpDest.levelNum = gCurrLevelNum;
     sWarpDest.areaIdx  = area;
@@ -395,13 +403,15 @@ static const struct {
     u8 level1, level2;
 } sHoldModels[] = {
     { MODEL_STAR,       0.35f, -130,  40, 90, NULL, 0, 0 },
-    { MODEL_1UP,        0.70f, -130, -20, 90, NULL, 0, 0 },
-    { MODEL_BOWSER_KEY, 0.22f, -130,   0, 90, NULL, 0, 0 },
-    { MODEL_RED_COIN,   0.60f, -130, -60, 90, NULL, 0, 0 },
-    { MODEL_PENGUIN,    0.30f, -130, -60, 90,
+    { MODEL_1UP,        0.80f, -190,  90, 130, NULL, 0, 0 },
+    { MODEL_BOWSER_KEY, 0.16f, -130,  20, 90, NULL, 0, 0 },
+    { MODEL_RED_COIN,   0.80f, -190,  40, 130, NULL, 0, 0 },
+    { MODEL_PENGUIN,    0.30f, -170, -20, 110,
       &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL },
-    { MODEL_UKIKI,      0.45f, -130, -60, 90,
+    { MODEL_UKIKI,      0.45f, -170, -20, 110,
       &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC },
+    { MODEL_MIPS,       0.45f, -170, -20, 110,
+      &mips_seg6_anims_06015634[0], LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS },
 };
 
 /* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
@@ -1101,7 +1111,7 @@ void practice_clear_object_pool(void) {
     clear_dynamic_surfaces();
 }
 
-/* Set by an L-reset, consumed by the reload that follows. JP never clears Mario's
+/* Set by every practice reset or warp, consumed by the reload that follows. JP never clears Mario's
    platform pointer on a reload, so the platform he stood on when resetting would
    push him right after spawning (spawning displacement, e.g. RR / BitDW). */
 extern struct Object *gMarioPlatform;

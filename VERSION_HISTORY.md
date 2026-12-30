@@ -5,10 +5,13 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 ## v1.2.0 (not released yet)
 
 - **CAP IN HAND** is now **HOLD ITEM**: cap, star, 1UP, key, red coin,
-  baby penguin (CCM, SL) or Ukiki (TTM, HMC), looks only
+  baby penguin (CCM, SL) Ukiki (TTM, HMC) or MIPS (castle), looks only
 - New setting **CAP ON HEAD**: keep wearing the cap while Mario holds it
 - Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
   position (HOLP) did not update
+
+- Spawn displacement: also cleared on ghost race/replay restarts and menu warps
+  (not tested in Rainbow Ride yet)
 
 ## v1.1.0 – Ghost and Comfort Update
 
