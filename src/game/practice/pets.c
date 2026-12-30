@@ -46,6 +46,7 @@
 #define CAP_LIGHTS_MAX 8
 
 extern s32 gMarioCapEnabled, gMarioCapR, gMarioCapG, gMarioCapB;   /* mario_colors.c */
+extern s32 gMarioShadow[];   /* percent, [0] = cap */
 
 struct PetDef {
     u8 *packedStart, *packedEnd, *geoStart, *geoEnd;
@@ -385,7 +386,7 @@ static void load_pet(struct PetSlot *slot, const struct PetDef *def) {
     sNext = (u8 *) PET_POOL + (slot - sSlots) * PET_SLOT_SIZE;
     sEnd = sNext + PET_SLOT_SIZE;
     slot->capLightCount = 0;
-    slot->capColor = 0xFF0000;
+    slot->capColor = (50 << 24) | 0xFF0000;
     slot->capLogo = NULL;
     slot->anim[0] = slot->anim[1] = slot->anim[2] = NULL;
 
@@ -453,21 +454,24 @@ static void update_slot(struct PetSlot *slot, s32 pet) {
 }
 
 static void update_cap_color(struct PetSlot *slot) {
-    u32 r = 255, g = 0, b = 0, color;
+    u32 r = 255, g = 0, b = 0, light = 50, color;
     s32 i, k;
 
     if (gMarioCapEnabled) {
         r = gMarioCapR & 0xFF;
         g = gMarioCapG & 0xFF;
         b = gMarioCapB & 0xFF;
+        light = 100 - gMarioShadow[0];
     }
-    color = (r << 16) | (g << 8) | b;
+    color = (light << 24) | (r << 16) | (g << 8) | b;
     if (slot->pet == 0 || color == slot->capColor) return;
     slot->capColor = color;
 
     for (i = 0; i < slot->capLightCount; i++) {
         u8 *col = slot->capLight[i].col;
         u32 shade = slot->capLight[i].shade;
+
+        if (shade != 255) shade = 255 * light / 100;   /* the ambient half */
 
         /* a light is colour, pad, copy of the colour */
         for (k = 0; k <= 4; k += 4) {

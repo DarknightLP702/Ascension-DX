@@ -2,6 +2,10 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.3
+
+- **CUSTOMIZE > MARIO** has a **SHADOW** value for every colour: 0 = no shadow, 50 = normal, 100 = black
+
 ## v1.2.2
 
 - Fixed: the following pet could vanish after entering a sub-area, or start a level from its old path or inside Mario

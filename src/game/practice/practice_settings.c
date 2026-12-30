@@ -210,6 +210,14 @@ static s32 *const sByteFields[] = {
 };
 #define N_BYTE_FIELDS (s32)(sizeof(sByteFields) / sizeof(sByteFields[0]))
 
+#if PRACTICE_ENABLE_VALUES && PRACTICE_ENABLE_HUD_REPOSITION && PRACTICE_ENABLE_MARIO_COLORS
+/* compile error once the block is full: header + style, fields, custom addresses,
+   HUD slots, reserve tail; and the saved look has to fit the unused HUD slots */
+typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_SLOTS * 4
+                            + 9 + MARIO_GROUPS <= PSET_BUF_SIZE) ? 1 : -1];
+typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_COUNT) * 4) ? 1 : -1];
+#endif
+
 static u16 pset_checksum(const u8 *p, s32 n) {
     u16 sum = 0;
     s32 i;
@@ -292,6 +300,10 @@ static void pset_pack(u8 *buf) {
     buf[n++] = (u8) gPracticeKeepCap;    /* DX 1.3 */
     buf[n++] = (u8) gValFpsOn;
     buf[n++] = (u8) gPetEmblemChar;
+#if PRACTICE_ENABLE_MARIO_COLORS
+    mario_shadow_pack(buf + n);          /* DX 1.2.3 */
+    n += MARIO_GROUPS;
+#endif
 
     /* checksum over everything after the header (byte 8 onward) */
     {
@@ -363,6 +375,10 @@ static void pset_unpack(const u8 *buf) {
     gValFpsOn          = buf[n++] == 1;
     gPetEmblemChar     = buf[n++];
     if (gPetEmblemChar > 36) gPetEmblemChar = 0;
+#if PRACTICE_ENABLE_MARIO_COLORS
+    mario_shadow_unpack(buf + n);
+    n += MARIO_GROUPS;
+#endif
 
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the

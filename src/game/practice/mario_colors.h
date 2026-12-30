@@ -26,6 +26,13 @@ extern s32 gMarioSknR, gMarioSknG, gMarioSknB;
 extern s32 gMarioHarEnabled;    /* HAIR + MUSTACHE (brown2 group) */
 extern s32 gMarioHarR, gMarioHarG, gMarioHarB;
 
+/* shadow strength in percent per group: cap, overalls, gloves, boots, skin, hair */
+#define MARIO_GROUPS         6
+#define MARIO_SHADOW_DEFAULT 50
+extern s32 gMarioShadow[MARIO_GROUPS];
+void mario_shadow_pack(u8 *out);          /* MARIO_GROUPS bytes */
+void mario_shadow_unpack(const u8 *in);
+
 /* Character preset cycle (CUSTOM = manual toggles/RGB; the rest load a full
    palette into all six groups). Order = menu cycle order. */
 #define MARIO_PRESET_CUSTOM  0
@@ -51,7 +58,8 @@ void mario_colors_touch(void);      /* onChange of manual edits -> CUSTOM label 
 void mario_colors_reset(void);      /* Z on the MARIO COLORS page -> vanilla */
 
 /* DX 1.1: saved CUSTOM look */
-#define MARIO_CUSTOM_BYTES 31
+#define MARIO_CUSTOM_SHADOW 31                               /* shadows sit behind the colours */
+#define MARIO_CUSTOM_BYTES (MARIO_CUSTOM_SHADOW + MARIO_GROUPS)   /* at most 40, see hudSpare */
 void mario_custom_remember(void);
 void mario_custom_pack(u8 *out);
 void mario_custom_unpack(const u8 *in);
