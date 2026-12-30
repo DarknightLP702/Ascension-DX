@@ -1,6 +1,11 @@
 # Version history
 
-## 1.1 (in testing)
+Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
+
+## v1.1.0 – Ghost and Comfort Update
+
+The first release of Ascension DX. Played with the JP emulator patch in Project64 1.6. The US and the console patches
+are built from the same code but have not been played.
 
 - New setting **CUSTOMIZE > MARIO > CAP IN HAND** (looks only)
 - New setting **CUSTOMIZE > MARIO > STAR JUMP**: the 120-star triple jump

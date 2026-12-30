@@ -1,57 +1,60 @@
-# Ascension DX
+# Ascension DX v1.1.0
 
-A Super Mario 64 practice ROM for Project64 and for console (N64 with
-SummerCart64). Ascension DX continues
-[Ascension](https://github.com/csx-ally/Ascension) by Louis.
+A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
+[Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
 
-**Status:** version 1.1 is in testing. There is no download yet.
+It takes a few minutes to set up: see the [quick start](#quick-start).
 
 ## What it does
-
-- Instant L-reset (level, warp, star), savestates, RTA and section timers
-- Ghosts: record, replay and race them, stored on SD (console) or on your PC
-  through the Ghost Bridge plugin (emulator)
-- Online mode: upload, browse and race ghosts from the community database
-- Practice menu with stage scenarios, HUD and font options
-- JP and US versions
+- **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios.
+- **Ghosts:** record, replay and race them, stored on SD (console) or on your PC (emulator).
+- **Online mode:** upload, browse and race ghosts from the community database.
+- **Customize:** HUD, fonts, Mario colours and cap letter, presets that stay saved.
+- **JP and US**, for console and emulator.
 
 What 1.1 changes is listed in the [version history](VERSION_HISTORY.md).
 
+## Quick start
+1. Download the ZIP of the [latest release](https://github.com/DarknightLP702/Ascension-DX/releases/latest) and extract it.
+2. Patch your own, clean Super Mario 64 ROM (`.z64`) with the `.bps` file for your setup, for example with
+   [Floating IPS](https://github.com/Alcaro/Flips/releases) or [Rom Patcher JS](https://www.marcrobledo.com/RomPatcher.js/).
+3. **Emulator:** set up Project64 1.6 as described in [Setup](docs/setup.md).
+   **Console:** copy the patched ROM to your SummerCart64.
+
+The ROMs the patches are made for:
+
+| ROM | SHA-1 |
+|---|---|
+| Super Mario 64 (Japan) | `8a20a5c83d6ceb0f0506cfc9fa20d8f438cafe51` |
+| Super Mario 64 (USA) | `9bef1128717f958171a4afac3ed78ee2bb4e86ce` |
+
+## Updating
+Patch your **clean** ROM with the new `.bps` file and give it the same file name as before. Your ghosts and settings
+stay where they are.
+
 ## Building
-
-This repository contains **no ROMs and no extracted game assets**. Put your own
-legally dumped ROM in the repository root:
-
-```
-baserom.jp.z64   and/or   baserom.us.z64
-```
-
-Build on Linux or WSL, from a path without spaces:
+The repository contains **no ROMs and no extracted game assets**. Put your own legally dumped ROM in the repository
+root as `baserom.jp.z64` or `baserom.us.z64` and build on Linux or WSL, from a path without spaces:
 
 ```sh
 make VERSION=jp COMPARE=0 PRACTICE_EMU=1 -j$(nproc)   # emulator (Project64)
 make VERSION=jp COMPARE=0 -j$(nproc)                  # console
 ```
 
-Use `VERSION=us` for the US ROM. The result is `build/<version>/sm64.<version>.z64`
-(emulator builds: `build/<version>_emu/`). The toolchain is the one of the
-[sm64 decompilation](https://github.com/n64decomp/sm64). The practice code is in
+Use `VERSION=us` for the US ROM. The result is in `build/<version>/` (emulator builds: `build/<version>_emu/`). The
+toolchain is the one of the [sm64 decompilation](https://github.com/n64decomp/sm64). The practice code is in
 [`src/game/practice/`](src/game/practice).
 
-The Ghost Bridge program and plugin and the online server are not part of this
-repository.
+The Ghost Bridge and the online server are Louis' and not part of this repository.
 
 ## Credits
-
-- Louis ([csx-ally](https://github.com/csx-ally)) for Ascension
+- Louis ([csx-ally](https://github.com/csx-ally)) for Ascension and the Ghost Bridge
 - [n64decomp/sm64](https://github.com/n64decomp/sm64) for the decompilation
 - Inspired by the Usamune practice ROM
 
 ## License
+Changes made in Ascension DX: [MIT](LICENSE), Copyright (C) 2026 DarknightLP702. The code taken over from Ascension and
+the sm64 decompilation was published under [CC0 1.0](LICENSE-CC0.md).
 
-Changes made in Ascension DX: [MIT](LICENSE), Copyright (C) 2026 DarknightLP702.
-The code taken over from Ascension and the sm64 decompilation was published under
-[CC0 1.0](LICENSE-CC0.md).
-
-This project is not affiliated with or endorsed by Nintendo. Super Mario 64 is a
-trademark of Nintendo. You must own the game to build and use this ROM.
+This project is not affiliated with or endorsed by Nintendo. Super Mario 64 is a trademark of Nintendo. You must own
+the game to build and use this ROM.
