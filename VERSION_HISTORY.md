@@ -38,6 +38,8 @@ version has been tested on a real N64.
   the most detailed ones (measured in an emulator). Choosing a pet can drop a frame or two while it loads
 - Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
   position (HOLP) did not update
+- Online ghosts are out for now: the website behind them is gone. The menu entry
+  ONLINE is still there, leave it OFF
 - Spawn displacement: also cleared on ghost race/replay restarts and menu warps
   (not tested in Rainbow Ride yet)
 
