@@ -1,6 +1,6 @@
 ![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
-# Ascension DX v1.2.4
+# Ascension DX v1.2.5
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
 [Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
@@ -39,6 +39,8 @@ Pick one under CUSTOMIZE > PETS AND ITEMS > **FOLLOW PET**. They are for looks o
 | Mole | hops | clings to Mario's back | clings to Mario's back | on the head |
 | Bat | flies beside Mario | flies | flies | in the hand |
 | Owl | flies | flies | flies | on the shoulder |
+
+While Mario rides a shell, on land or under water, Ukiki, MIPS and the mole follow on a **mini shell** of their own.
 
 **PET CAP** puts Mario's cap on the pet's head or back, in your cap colour. The pet's cap shows Mario's cap letter, or its own with **PET LETTER**. With **MARIO CAP TOO** on, Mario keeps wearing his.
 
