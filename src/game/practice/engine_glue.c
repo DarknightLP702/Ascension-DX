@@ -377,7 +377,7 @@ s32 practice_race_shadow_off(void) {
 
 /* DX settings (CUSTOMIZE > MARIO). Done from the practice segment because the
    vanilla game code has to stay byte-identical. */
-extern s32 gPracticeHoldItem, gPracticeCapOnHead, gPracticeStarJump;   /* practice_menu.c */
+extern s32 gPracticeHoldItem, gPracticeStarJump;   /* practice_menu.c */
 
 static void practice_dx_before_objects(void) {
     if (gPracticeStarJump) {
@@ -385,8 +385,8 @@ static void practice_dx_before_objects(void) {
     }
 }
 
-/* HOLD ITEM is looks only. 1 = the cap (Mario's cap flags stay as they are, so
-   damage, wing cap flight and cap-stealing enemies behave as usual), 2.. = a
+/* HOLD ITEM is looks only. 1 = the cap, 2 = the cap in hand and one on the head (Mario's cap flags stay as they are, so
+   damage, wing cap flight and cap-stealing enemies behave as usual), 3.. = a
    model that every level has loaded. A real held object always wins: the game
    only draws it, and only updates its throw position (HOLP), with the normal
    hand. */
@@ -418,7 +418,7 @@ static const struct {
 /* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
    a level without that model */
 static s32 practice_hold_index(void) {
-    s32 i = gPracticeHoldItem - 2;
+    s32 i = gPracticeHoldItem - 3;
 
     if (gMarioStates[0].heldObj != NULL || i < 0 || i >= (s32) ARRAY_COUNT(sHoldModels)) {
         return -1;
@@ -601,7 +601,7 @@ static void practice_dx_after_objects(void) {
         m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;
     }
 
-    if (gPracticeHoldItem >= 2 && gLoadedGraphNodes != NULL) {
+    if (gPracticeHoldItem >= 3 && gLoadedGraphNodes != NULL) {
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
     }
     /* carry it on the open hand instead of a fist */
@@ -609,10 +609,10 @@ static void practice_dx_after_objects(void) {
         && m->marioBodyState->handState == MARIO_HAND_FISTS) {
         m->marioBodyState->handState = MARIO_HAND_OPEN;
     }
-    if (gPracticeHoldItem == 1 && m != NULL && m->heldObj == NULL
+    if ((gPracticeHoldItem == 1 || gPracticeHoldItem == 2) && m != NULL && m->heldObj == NULL
         && (m->flags & MARIO_CAP_ON_HEAD)) {
         struct MarioBodyState *body = m->marioBodyState;
-        if (!gPracticeCapOnHead) {
+        if (gPracticeHoldItem == 1) {
             body->capState = MARIO_HAS_DEFAULT_CAP_OFF;
         }
         body->handState = (m->flags & MARIO_WING_CAP) ? MARIO_HAND_HOLDING_WING_CAP
