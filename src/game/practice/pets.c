@@ -158,16 +158,14 @@ static void remember(u32 addr, u32 size, u8 *dst) {
 
 /* copy a block of vertices, texels or lights; returns its physical address */
 static u32 copy_data(u32 addr, u32 size) {
-    u8 *dst, *src;
-    u32 i;
+    u8 *dst;
 
     if (!wanted(addr)) return addr;
     dst = find_copy(addr, size);
     if (dst == NULL) {
         dst = pool_alloc(size);
         if (dst == NULL) return addr;
-        src = source(addr);
-        for (i = 0; i < size; i++) dst[i] = src[i];
+        bcopy(source(addr), dst, size);
         remember(addr, size, dst);
     }
     return physical(dst);
