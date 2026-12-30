@@ -2,6 +2,10 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.4
+
+- Fixed: the following penguin now slides on its belly while Mario rides a shell
+
 ## v1.2.3
 
 - **CUSTOMIZE > MARIO** has a **SHADOW** value for every colour: 0 = no shadow, 50 = normal, 100 = black
