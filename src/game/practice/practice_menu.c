@@ -699,7 +699,9 @@ static const SubItem sGhostItems[] = {
     { "    TRANSPARENCY", STYPE_INT, &gGhostFullTransp, 0,224, 0, NULL,              NULL, &sGhostFullVis,  1 },
     { "  GHOST SOUNDS",STYPE_CYCLE,  &gGhostSoundPitch, 0,0, 3, sGhostSoundLabels,   NULL, &gGhostsEnabled, 1 },
     { "  CONNECTION",  STYPE_CYCLE,  &gGhostBackend,    0,0, 2, sGhostBackendLabels, NULL, &gGhostsEnabled, 1 },
+#if PRACTICE_ONLINE_MENU
     { "  ONLINE",      STYPE_TOGGLE, &gGhostOnline,     0,0, 0, NULL,                NULL, &gGhostsEnabled, 1, ghost_online_toggle_changed }
+#endif
     /* Removed from the build (menu cleanup): GHOST HUD + its children
        (GTIMER/GLAG/GSPEED/GWKFRAMES/GMISCT), REPLAY LAST, SD TEST, SD WTEST,
        SAVE GHOST, LOAD GHOST. The ghost browser/replay is still reachable via the

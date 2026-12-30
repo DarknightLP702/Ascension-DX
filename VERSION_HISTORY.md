@@ -2,6 +2,10 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.1
+
+- **GHOSTS > ONLINE** is hidden: there is no server behind it at the moment
+
 ## v1.2.0 – Pets Update
 
 Played during development with the JP emulator patch in Project64 1.6; the US console patch was tried in an emulator. Nothing in this

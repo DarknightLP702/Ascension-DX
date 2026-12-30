@@ -23,8 +23,7 @@ Louis' permission. Already installed? Keep it. Otherwise, with Project64 closed,
 A black screen means the name after `real_rsp=` is wrong. A Project64 savestate locks ghost recording until you restart
 Project64; the ROM's own savestates do not.
 
-Online ghosts are not available at the moment. Leave **ONLINE** in the GHOSTS menu **OFF**: while it is on, ghosts are
-not saved on your PC.
+Online ghosts are not available at the moment.
 
 ### Ghost Pager
 The Ghost Bridge lists at most 64 ghosts. Ghost Pager shows all of them. With Project64 closed, in the `Plugin` folder:
