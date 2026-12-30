@@ -18,6 +18,10 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - Pet hotkeys on controller port 2: A switches to the next follower, B switches the
   pet cap (off, head, back). On an emulator, bind any two keys, for example N and M.
   With LOAD METHOD on 4x C, D-pad Up and Z + Up do the same on controller 1
+- **Run mode**: hold Z when pressing Start on the title screen. No menu, savestates,
+  L reset or stage cheats until the game is reset; the pet and item hotkeys still work
+- Item hotkeys: controller port 2 Z (next) and R (previous); in run mode also D-pad
+  Right and Left
 - New setting **PET CAP**: the held or following pet wears Mario's cap on its
   head or strapped to its back, in your cap colour; Mario goes without it
 - Pets appear in every level: only the chosen models are loaded from your own

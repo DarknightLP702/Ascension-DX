@@ -27,6 +27,7 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 
 ## New in DX
 - **HOLD ITEM** (cap, 2 caps, star, 1UP, key, red coin, penguin, Ukiki, MIPS, Boo, mole, bat or owl in Mario's hand, looks only) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **Run mode** (hold Z + Start on the title screen): practice features off, pets and items by hotkey
 - **Pets** in every level (CUSTOMIZE > PETS): a follower that can wear Mario's cap, loaded from your own ROM
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)

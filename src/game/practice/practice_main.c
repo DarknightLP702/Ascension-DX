@@ -123,6 +123,12 @@ extern s32 gMiscColorsHot;                  /* misc_colors.c */
 #define SS_HOT_PRESSED (START_BUTTON | L_JPAD | R_JPAD)
 #define SS_HOT_DOWN    (U_JPAD | U_CBUTTONS | D_CBUTTONS | L_CBUTTONS | R_CBUTTONS)
 
+/* RUN MODE: hold Z when pressing Start on the title screen or file select.
+   Until the game is reset there is no menu, savestate, L reset or stage cheat;
+   only the looks can still be switched by hotkey. */
+static s32 sRunMode = 0;
+static s32 sRunBanner = 0;   /* frames "RUN MODE" stays on screen */
+
 /* COUNT-register µs profiler — accumulates the practice CPU time per
    frame (global_update + main_update + render); read by the RDP-diag
    overlay. compiled OUT in release (no osGetCount pairs per frame). */
@@ -710,11 +716,43 @@ void practice_global_update(void) {
     pressed = gPlayer1Controller->buttonPressed;
     wasOpen = gPracticeMenuOpenHot;
 
-    /* Pet hotkeys: next follower, and pet cap (off, head, back).
-       Port 2 (unused by the game): A and B, to bind to keyboard keys.
-       Port 1: D-pad Up and Z + Up, only while Up is not the savestate load. */
+    if (!sRunMode && gMarioObject == NULL && (pressed & START_BUTTON)
+        && (gPlayer1Controller->buttonDown & Z_TRIG)) {
+        sRunMode = 1;
+        sRunBanner = 150;
+    }
+    /* forced every frame: the stored settings may still be on their way in */
+    if (sRunMode) {
+#if PRACTICE_ENABLE_LEVEL_RESET
+        gLResetEnabled = 0;
+#endif
+#if PRACTICE_ENABLE_SAVESTATES
+        gSavestatesEnabled = 0;
+#endif
+#if PRACTICE_ENABLE_GHOSTS
+        gGhostsEnabled = 0;
+        gGhostRecordOn = 0;
+#endif
+        {
+            extern s32 gPracticeStarJump;   /* practice_menu.c */
+            gPracticeStarJump = 0;
+        }
+        gDefCoinOn = gDefRedOn = 0;
+        gStageSwitch = gStageMoat = gStageToad = gStageDddSub = 0;
+        gStageTtc = gStageWdw = gStageMips = gStagePengu = 0;
+        gStageCannon = gStageDddManta = gStageJrbMist = 0;
+        gStageStarTxt = STAGE_STARTXT_NORMAL;
+        gStageTxt = STAGE_TXT_OFF;
+    }
+
+    /* Look hotkeys: next follower, pet cap (off, head, back), held item.
+       Port 2 (unused by the game): A, B, Z (next item), R (previous item),
+       to bind to keyboard keys.
+       Port 1: D-pad Up and Z + Up, only while Up is not the savestate load;
+       in run mode also D-pad Right/Left for the item. */
     if (!wasOpen) {
         extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
+        extern s32 gPracticeHoldItem;                      /* practice_menu.c */
         u16 p2 = gPlayer2Controller->buttonPressed;
         s32 next = (p2 & A_BUTTON) != 0;
         s32 cap = (p2 & B_BUTTON) != 0;
@@ -726,6 +764,15 @@ void practice_global_update(void) {
             else next = 1;
         }
 #endif
+        {
+            s32 step = 0;
+            if ((p2 & Z_TRIG) || (sRunMode && (pressed & R_JPAD))) step = 1;
+            if ((p2 & R_TRIG) || (sRunMode && (pressed & L_JPAD))) step = 13;
+            if (step) {
+                gPracticeHoldItem = (gPracticeHoldItem + step) % 14;
+                settings_mark_dirty();
+            }
+        }
         if (next) {
             gPracticeFollower = (gPracticeFollower + 1) % 8;
             settings_mark_dirty();
@@ -738,7 +785,7 @@ void practice_global_update(void) {
 
     /* DPAD-Down opens the menu from any state (but not while the SAVE GHOST?
        popup owns the input — it handles its own A/B/left-right). */
-    if ((pressed & D_JPAD) && !wasOpen
+    if ((pressed & D_JPAD) && !wasOpen && !sRunMode
         && practice_can_open_menu()   /* gameplay only: no star-select/warp/cutscene */
 #if PRACTICE_ENABLE_GHOSTS
         && !ghost_prompt_active()
@@ -931,6 +978,10 @@ static void practice_render_elements(void) {
 #if PRACTICE_ENABLE_SAVESTATES
     FCELL(FC_SAVES, savestates_render(&br_y));
 #endif
+    if (sRunBanner > 0) {
+        sRunBanner--;
+        pgfx_str(22, 184, "RUN MODE");   /* where SAVE/LOAD would show */
+    }
 #if PRACTICE_ENABLE_VALUES
     FCELL(FC_VALUES, values_render(&br_y));   /* angle/fspeed/vspeed/lag/dust/custom stack + WK popup */
 #endif
@@ -1111,6 +1162,7 @@ static void practice_diag_lag_render(void) {
    stack (pgfx_begin/end + every per-element early-out ≈ several KB of code) —
    the disabled-everything frame then touches almost no practice I-cache. */
 static s32 practice_hud_idle(void) {
+    if (sRunBanner > 0) return 0;
 #if PRACTICE_ENABLE_RDP_DIAG
     return 0;   /* Perf-HUD measurement build: never idle, so the overlay always draws */
 #endif
