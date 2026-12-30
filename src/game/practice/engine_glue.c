@@ -689,6 +689,17 @@ static void practice_follower_update(void) {
         sFollowObj->oHealth = FOLLOW_MARK;
     }
     o = sFollowObj;
+    /* Mario stands still: a walker left up in the air drops to the ground
+       instead of hanging there */
+    if (!moving && !sFollowers[i].beside && sFollowers[i].hover == 0.0f
+        && !(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
+        struct Surface *ground;
+        f32 y = find_floor(pos[0], o->oPosY + 60.0f, pos[2], &ground);
+
+        if (ground != NULL && pos[1] > y) {
+            pos[1] = o->oPosY - 25.0f > y ? o->oPosY - 25.0f : y;
+        }
+    }
     o->oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && sFollowers[i].pet == PET_UKIKI)
                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
     o->oOpacity = 255;
