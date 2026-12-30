@@ -13,6 +13,8 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - New setting **FOLLOWER**: a penguin, Ukiki, MIPS, Boo, mole, bat or owl follows
   Mario's path (Boo floats, the mole hops, the bat flies beside him)
 - The following penguin slides on its belly on B, in the air and on slides
+- Followers stay on top of the ground on slopes and ledges; MIPS and the sliding
+  penguin lean with the slope
 - New setting **PET CAP**: the held or following pet wears Mario's cap on its
   head or strapped to its back, in your cap colour; Mario goes without it
 - Pets appear in every level: only the chosen models are loaded from your own

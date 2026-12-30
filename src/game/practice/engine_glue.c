@@ -635,6 +635,8 @@ static void practice_follower_update(void) {
     f32 left = FOLLOW_GAP;
     f32 pos[3], prev[3], dx, dy, dz, d;
     struct Object *o;
+    s32 move;
+    s16 pitch;
 
     if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
         || practice_pet_node(sFollowers[i].pet) == NULL) {
@@ -704,9 +706,9 @@ static void practice_follower_update(void) {
                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
     o->oOpacity = 255;
     o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);
+    move = moving ? PET_WALK : PET_STAND;
     {
         static s16 sSlide;      /* frames the penguin stays on its belly */
-        s32 move = moving ? PET_WALK : PET_STAND;
 
         if (sFollowers[i].pet == PET_PENGUIN) {
             struct Surface *floor;
@@ -757,8 +759,33 @@ static void practice_follower_update(void) {
     o->oPosZ = pos[2];
     o->oFaceAngleYaw = sFollowers[i].beside
         ? m->faceAngle[1] : atan2s(m->pos[2] - pos[2], m->pos[0] - pos[0]);
+    /* Mario's path cuts through slopes and ledges: never go below the ground.
+       The long ones (MIPS, a sliding penguin) also lean with the slope. */
+    pitch = 0;
+    {
+        struct Surface *ground;
+        f32 y = find_floor(pos[0], pos[1] + 150.0f, pos[2], &ground);
+
+        if (ground != NULL) {
+            if (sFollowers[i].hover > 0.0f) y += 40.0f;
+            if (pos[1] <= y + 10.0f
+                && (sFollowers[i].pet == PET_MIPS || move == PET_SLIDE)) {
+                f32 dx = 40.0f * sins(o->oFaceAngleYaw);
+                f32 dz = 40.0f * coss(o->oFaceAngleYaw);
+                f32 front = find_floor(pos[0] + dx, pos[1] + 150.0f, pos[2] + dz, &ground);
+                f32 back = find_floor(pos[0] - dx, pos[1] + 150.0f, pos[2] - dz, &ground);
+
+                /* not across a ledge */
+                if (front - back < 100.0f && back - front < 100.0f) {
+                    pitch = -atan2s(80.0f, front - back);
+                }
+            }
+            if (pos[1] < y) pos[1] = y;
+        }
+    }
+    o->oPosY = pos[1];
     vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
-    vec3s_set(o->header.gfx.angle, 0, o->oFaceAngleYaw, 0);
+    vec3s_set(o->header.gfx.angle, pitch, o->oFaceAngleYaw, 0);
     vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
               sFollowers[i].scale);
 }
