@@ -49,6 +49,28 @@ s32 gMarioBotR = 114; s32 gMarioBotG =  28; s32 gMarioBotB =  14;
 s32 gMarioSknR = 254; s32 gMarioSknG = 193; s32 gMarioSknB = 121;
 s32 gMarioHarR = 115; s32 gMarioHarG =   6; s32 gMarioHarB =   0;
 
+/* Shadow strength per group in percent: 0 = none, 50 = SM64's own, 100 = black.
+   Order: cap, overalls, gloves, boots, skin, hair. */
+s32 gMarioShadow[MARIO_GROUPS] = { 50, 50, 50, 50, 50, 50 };
+
+static void mario_shadow_reset(void) {
+    s32 i;
+    for (i = 0; i < MARIO_GROUPS; i++) gMarioShadow[i] = MARIO_SHADOW_DEFAULT;
+}
+
+/* saved as value + 1, so blocks from older versions (0) read as the default */
+void mario_shadow_pack(u8 *out) {
+    s32 i;
+    for (i = 0; i < MARIO_GROUPS; i++) out[i] = (u8) (gMarioShadow[i] + 1);
+}
+
+void mario_shadow_unpack(const u8 *in) {
+    s32 i;
+    for (i = 0; i < MARIO_GROUPS; i++) {
+        gMarioShadow[i] = (in[i] >= 1 && in[i] <= 101) ? in[i] - 1 : MARIO_SHADOW_DEFAULT;
+    }
+}
+
 /* Character preset cycle (menu). 0 = CUSTOM: whatever the manual toggles/RGB
    say. Picking a character enables all six groups and loads its palette;
    touching any toggle/RGB afterwards flips the label back to CUSTOM. */
@@ -130,12 +152,14 @@ void mario_custom_remember(void) {
           | gMarioBotEnabled | gMarioSknEnabled | gMarioHarEnabled)) return;
     sCustom[0] = 1;
     for (i = 0; i < N_CUSTOM_VARS; i++) sCustom[1 + i] = (u8) *sCustomVars[i];
+    mario_shadow_pack(sCustom + MARIO_CUSTOM_SHADOW);
 }
 
 static void mario_custom_restore(void) {
     s32 i;
     if (sCustom[0] != 1) return;
     for (i = 0; i < N_CUSTOM_VARS; i++) *sCustomVars[i] = sCustom[1 + i];
+    mario_shadow_unpack(sCustom + MARIO_CUSTOM_SHADOW);
 #if PRACTICE_ENABLE_CAP_EMBLEM
     {
         s32 flip = gCapEmblemFlip, r = gCapEmblemR, g = gCapEmblemG, b = gCapEmblemB;
@@ -173,6 +197,7 @@ void mario_colors_set_preset(void) {
     }
     mario_custom_remember();
     sShownPreset = gMarioPreset;
+    mario_shadow_reset();
 
     /* New solid-color presets: fill all six groups from the shared MCOL
        palette so Mario becomes one flat colour. */
@@ -213,6 +238,7 @@ void mario_colors_reset(void) {
     gMarioPreset = MARIO_PRESET_CUSTOM;
     sShownPreset = MARIO_PRESET_CUSTOM;
     gMarioColorsHot = 1;   /* one restore pass even from non-gameplay */
+    mario_shadow_reset();
     gMarioCapEnabled = 0; gMarioOvlEnabled = 0; gMarioGlvEnabled = 0;
     gMarioBotEnabled = 0; gMarioSknEnabled = 0; gMarioHarEnabled = 0;
     gMarioCapR = 255; gMarioCapG =   0; gMarioCapB =   0;
@@ -223,14 +249,17 @@ void mario_colors_reset(void) {
     gMarioHarR = 115; gMarioHarG =   6; gMarioHarB =   0;
 }
 
-static void patch_lights1(Lights1 *seg, s32 r, s32 g, s32 b) {
+static void patch_lights1(Lights1 *seg, s32 r, s32 g, s32 b, s32 shadow) {
     Lights1 *lt = (Lights1 *)segmented_to_virtual(seg);
-    unsigned char ur, ug, ub;
+    unsigned char ur, ug, ub, ar, ag, ab;
     ur = (unsigned char)r;
     ug = (unsigned char)g;
     ub = (unsigned char)b;
-    lt->a.l.col[0]  = ur >> 1; lt->a.l.col[1]  = ug >> 1; lt->a.l.col[2]  = ub >> 1;
-    lt->a.l.colc[0] = ur >> 1; lt->a.l.colc[1] = ug >> 1; lt->a.l.colc[2] = ub >> 1;
+    ar = (unsigned char)(ur * (100 - shadow) / 100);
+    ag = (unsigned char)(ug * (100 - shadow) / 100);
+    ab = (unsigned char)(ub * (100 - shadow) / 100);
+    lt->a.l.col[0]  = ar; lt->a.l.col[1]  = ag; lt->a.l.col[2]  = ab;
+    lt->a.l.colc[0] = ar; lt->a.l.colc[1] = ag; lt->a.l.colc[2] = ab;
     lt->l[0].l.col[0]  = ur; lt->l[0].l.col[1]  = ug; lt->l[0].l.col[2]  = ub;
     lt->l[0].l.colc[0] = ur; lt->l[0].l.colc[1] = ug; lt->l[0].l.colc[2] = ub;
 }
@@ -264,12 +293,12 @@ void mario_colors_apply(void) {
     if (ghost_playback_tint_active()) {
         gMarioColorsHot = 1;
         sMarioColorsWereActive = 1;
-        patch_lights1(&mario_red_lights_group,    GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B);
-        patch_lights1(&mario_blue_lights_group,   GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B);
-        patch_lights1(&mario_white_lights_group,  GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B);
-        patch_lights1(&mario_brown1_lights_group, GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B);
-        patch_lights1(&mario_beige_lights_group,  GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B);
-        patch_lights1(&mario_brown2_lights_group, GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B);
+        patch_lights1(&mario_red_lights_group,    GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B, MARIO_SHADOW_DEFAULT);
+        patch_lights1(&mario_blue_lights_group,   GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B, MARIO_SHADOW_DEFAULT);
+        patch_lights1(&mario_white_lights_group,  GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B, MARIO_SHADOW_DEFAULT);
+        patch_lights1(&mario_brown1_lights_group, GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B, MARIO_SHADOW_DEFAULT);
+        patch_lights1(&mario_beige_lights_group,  GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B, MARIO_SHADOW_DEFAULT);
+        patch_lights1(&mario_brown2_lights_group, GHOST_TINT_R, GHOST_TINT_G, GHOST_TINT_B, MARIO_SHADOW_DEFAULT);
         return;
     }
 #endif
@@ -281,32 +310,32 @@ void mario_colors_apply(void) {
     sMarioColorsWereActive = active;
 
     if (gMarioCapEnabled)
-        patch_lights1(&mario_red_lights_group,    gMarioCapR, gMarioCapG, gMarioCapB);
+        patch_lights1(&mario_red_lights_group,    gMarioCapR, gMarioCapG, gMarioCapB, gMarioShadow[0]);
     else
         restore_lights1(&mario_red_lights_group,    0x7f,0x00,0x00, 0xff,0x00,0x00);
 
     if (gMarioOvlEnabled)
-        patch_lights1(&mario_blue_lights_group,   gMarioOvlR, gMarioOvlG, gMarioOvlB);
+        patch_lights1(&mario_blue_lights_group,   gMarioOvlR, gMarioOvlG, gMarioOvlB, gMarioShadow[1]);
     else
         restore_lights1(&mario_blue_lights_group,   0x00,0x00,0x7f, 0x00,0x00,0xff);
 
     if (gMarioGlvEnabled)
-        patch_lights1(&mario_white_lights_group,  gMarioGlvR, gMarioGlvG, gMarioGlvB);
+        patch_lights1(&mario_white_lights_group,  gMarioGlvR, gMarioGlvG, gMarioGlvB, gMarioShadow[2]);
     else
         restore_lights1(&mario_white_lights_group,  0x7f,0x7f,0x7f, 0xff,0xff,0xff);
 
     if (gMarioBotEnabled)
-        patch_lights1(&mario_brown1_lights_group, gMarioBotR, gMarioBotG, gMarioBotB);
+        patch_lights1(&mario_brown1_lights_group, gMarioBotR, gMarioBotG, gMarioBotB, gMarioShadow[3]);
     else
         restore_lights1(&mario_brown1_lights_group, 0x39,0x0e,0x07, 0x72,0x1c,0x0e);
 
     if (gMarioSknEnabled)
-        patch_lights1(&mario_beige_lights_group,  gMarioSknR, gMarioSknG, gMarioSknB);
+        patch_lights1(&mario_beige_lights_group,  gMarioSknR, gMarioSknG, gMarioSknB, gMarioShadow[4]);
     else
         restore_lights1(&mario_beige_lights_group,  0x7f,0x60,0x3c, 0xfe,0xc1,0x79);
 
     if (gMarioHarEnabled)
-        patch_lights1(&mario_brown2_lights_group, gMarioHarR, gMarioHarG, gMarioHarB);
+        patch_lights1(&mario_brown2_lights_group, gMarioHarR, gMarioHarG, gMarioHarB, gMarioShadow[5]);
     else
         restore_lights1(&mario_brown2_lights_group, 0x39,0x03,0x00, 0x73,0x06,0x00);
 }

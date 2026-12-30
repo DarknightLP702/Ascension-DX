@@ -413,31 +413,37 @@ static const SubItem sMarioItems[] = {
     { "  R",       STYPE_INT,    &gMarioCapR,        0, 255, 0, NULL, NULL, &gMarioCapEnabled, 1, mario_colors_touch },
     { "  G",       STYPE_INT,    &gMarioCapG,        0, 255, 0, NULL, NULL, &gMarioCapEnabled, 1, mario_colors_touch },
     { "  B",       STYPE_INT,    &gMarioCapB,        0, 255, 0, NULL, NULL, &gMarioCapEnabled, 1, mario_colors_touch },
+    { "  SHADOW",  STYPE_INT,    &gMarioShadow[0],   0, 100, 0, NULL, NULL, &gMarioCapEnabled, 1, mario_colors_touch },
     /* OVERALLS + THIGHS */
     { "OVERALLS",  STYPE_TOGGLE, &gMarioOvlEnabled, 0,0, 0, NULL, NULL, NULL,              0, mario_colors_touch },
     { "  R",       STYPE_INT,    &gMarioOvlR,        0, 255, 0, NULL, NULL, &gMarioOvlEnabled, 1, mario_colors_touch },
     { "  G",       STYPE_INT,    &gMarioOvlG,        0, 255, 0, NULL, NULL, &gMarioOvlEnabled, 1, mario_colors_touch },
     { "  B",       STYPE_INT,    &gMarioOvlB,        0, 255, 0, NULL, NULL, &gMarioOvlEnabled, 1, mario_colors_touch },
+    { "  SHADOW",  STYPE_INT,    &gMarioShadow[1],   0, 100, 0, NULL, NULL, &gMarioOvlEnabled, 1, mario_colors_touch },
     /* GLOVES + HANDS + WINGS */
     { "GLOVES",    STYPE_TOGGLE, &gMarioGlvEnabled, 0,0, 0, NULL, NULL, NULL,              0, mario_colors_touch },
     { "  R",       STYPE_INT,    &gMarioGlvR,        0, 255, 0, NULL, NULL, &gMarioGlvEnabled, 1, mario_colors_touch },
     { "  G",       STYPE_INT,    &gMarioGlvG,        0, 255, 0, NULL, NULL, &gMarioGlvEnabled, 1, mario_colors_touch },
     { "  B",       STYPE_INT,    &gMarioGlvB,        0, 255, 0, NULL, NULL, &gMarioGlvEnabled, 1, mario_colors_touch },
+    { "  SHADOW",  STYPE_INT,    &gMarioShadow[2],   0, 100, 0, NULL, NULL, &gMarioGlvEnabled, 1, mario_colors_touch },
     /* BOOTS / FEET */
     { "BOOTS",     STYPE_TOGGLE, &gMarioBotEnabled, 0,0, 0, NULL, NULL, NULL,              0, mario_colors_touch },
     { "  R",       STYPE_INT,    &gMarioBotR,        0, 255, 0, NULL, NULL, &gMarioBotEnabled, 1, mario_colors_touch },
     { "  G",       STYPE_INT,    &gMarioBotG,        0, 255, 0, NULL, NULL, &gMarioBotEnabled, 1, mario_colors_touch },
     { "  B",       STYPE_INT,    &gMarioBotB,        0, 255, 0, NULL, NULL, &gMarioBotEnabled, 1, mario_colors_touch },
+    { "  SHADOW",  STYPE_INT,    &gMarioShadow[3],   0, 100, 0, NULL, NULL, &gMarioBotEnabled, 1, mario_colors_touch },
     /* SKIN / FACE */
     { "SKIN",      STYPE_TOGGLE, &gMarioSknEnabled, 0,0, 0, NULL, NULL, NULL,              0, mario_colors_touch },
     { "  R",       STYPE_INT,    &gMarioSknR,        0, 255, 0, NULL, NULL, &gMarioSknEnabled, 1, mario_colors_touch },
     { "  G",       STYPE_INT,    &gMarioSknG,        0, 255, 0, NULL, NULL, &gMarioSknEnabled, 1, mario_colors_touch },
     { "  B",       STYPE_INT,    &gMarioSknB,        0, 255, 0, NULL, NULL, &gMarioSknEnabled, 1, mario_colors_touch },
+    { "  SHADOW",  STYPE_INT,    &gMarioShadow[4],   0, 100, 0, NULL, NULL, &gMarioSknEnabled, 1, mario_colors_touch },
     /* HAIR + MUSTACHE */
     { "HAIR",      STYPE_TOGGLE, &gMarioHarEnabled, 0,0, 0, NULL, NULL, NULL,              0, mario_colors_touch },
     { "  R",       STYPE_INT,    &gMarioHarR,        0, 255, 0, NULL, NULL, &gMarioHarEnabled, 1, mario_colors_touch },
     { "  G",       STYPE_INT,    &gMarioHarG,        0, 255, 0, NULL, NULL, &gMarioHarEnabled, 1, mario_colors_touch },
-    { "  B",       STYPE_INT,    &gMarioHarB,        0, 255, 0, NULL, NULL, &gMarioHarEnabled, 1, mario_colors_touch }
+    { "  B",       STYPE_INT,    &gMarioHarB,        0, 255, 0, NULL, NULL, &gMarioHarEnabled, 1, mario_colors_touch },
+    { "  SHADOW",  STYPE_INT,    &gMarioShadow[5],   0, 100, 0, NULL, NULL, &gMarioHarEnabled, 1, mario_colors_touch }
 };
 #define N_MARIO_ITEMS (s32)(sizeof(sMarioItems)/sizeof(sMarioItems[0]))
 #else
