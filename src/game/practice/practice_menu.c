@@ -394,10 +394,10 @@ static const char *const sMarioPresetLabels[] = {
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
 static const char *const sHoldLabels[] = { "OFF", "CAP", "2 CAPS", "STAR", "1UP", "KEY", "RED COIN",
-                                         "PENGUIN", "UKIKI", "MIPS" };
+                                         "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT" };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 10, sHoldLabels, NULL, NULL, 0 },
+    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 13, sHoldLabels, NULL, NULL, 0 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
@@ -555,9 +555,9 @@ static const SubItem sEmblemItems[] = {
 #endif
 
 /* COLORS submenu removed — MARIO/STARS/COINS/HUD now live directly here. */
-static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS" };
+static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT" };
 static const SubItem sPetItems[] = {
-    { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 4, sFollowLabels, NULL, NULL, 0 },
+    { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 7, sFollowLabels, NULL, NULL, 0 },
     { "UKIKI CAP", STYPE_TOGGLE, &gPracticeUkikiCap, 0,0, 0, NULL, NULL, NULL, 0 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
@@ -1963,11 +1963,11 @@ typedef struct {
     u32 id;          /* ONLINE: DB ghost id (for download) */
 } GBrowse;
 /* The browse arrays (sGB[] + sGBview[]) live in the free Expansion-RAM gap between the
-   race-record buffers (end 0x804D6000) and GHOST_GROUP0_COPY (0x80500000) — neither is
+   race-record buffers (end 0x804DE000) and GHOST_GROUP0_COPY (0x80500000) — neither is
    live while the menu browser is open, so this 168 KB gap is ours. Holding them here
    (not in the practice .noload BSS) keeps that segment clear of the fixed race buffers
-   at 0x80460000 AND lets the list grow past the old 64 cap. sGB = 512*40 = 20 KB,
-   sGBview = 512*4 = 2 KB -> ends 0x804DB800, well under 0x80500000. */
+   at GHOST_RACEREC_BASE AND lets the list grow past the old 64 cap. sGB = 512*40 = 20 KB,
+   sGBview = 512*4 = 2 KB -> ends 0x804E3800, well under 0x80500000. */
 #define sGB     ((GBrowse *) GHOST_BROWSE_BASE)
 #define sGBview ((s32 *) (GHOST_BROWSE_BASE + GHOST_BROWSE_MAX * sizeof(GBrowse)))
 static s32 sGBn = 0;

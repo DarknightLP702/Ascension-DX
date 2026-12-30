@@ -30,14 +30,12 @@
 #include "../../../include/seq_ids.h"
 #include "../../../include/model_ids.h"
 #include "../../../include/behavior_data.h"      /* bhvStaticObject */
-#include "../../../actors/group6.h"            /* penguin animations */
-#include "../../../actors/group7.h"            /* ukiki animations */
-#include "../../../actors/group15.h"           /* MIPS animations */
 #include "../../../include/object_fields.h"
 #include "../../audio/external.h"
 #include "../level_update.h"
 #include "../game_init.h"
 #include "../area.h"
+#include "pets.h"
 #include "level_reset.h"   /* entry-cam apply */
 #include "../camera.h"
 #include "../sound_init.h"
@@ -394,37 +392,37 @@ Gfx *geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *
 
 static struct Object sHoldDummy;   /* only the fields the renderer reads */
 
-/* model, scale, offset from the right hand (quarter units: sideways, up,
-   forward), animation, and the two levels that load the model (0 = all) */
+/* model (or pet), scale, offset from the right hand (quarter units: sideways, up,
+   forward). billboard: a flat sprite, kept on the camera's side of Mario and
+   held in a fist. */
 static const struct {
-    u8 model;
+    s16 model;
+    s8 pet;
+    u8 billboard;
     f32 scale;
     s16 x, y, z;
-    const struct Animation *const *anim;
-    u8 level1, level2, fist;   /* fist: flat sprites only show with it */
 } sHoldModels[] = {
-    { MODEL_STAR,       0.35f, -130,  40, 90, NULL, 0, 0, 0 },
-    { MODEL_1UP,        0.70f,  220,   0,  90, NULL, 0, 0, 1 },
-    { MODEL_BOWSER_KEY, 0.16f, -130,  20, 90, NULL, 0, 0, 0 },
-    { MODEL_RED_COIN,   0.70f,  220,   0,  90, NULL, 0, 0, 1 },
-    { MODEL_PENGUIN,    0.30f, -110, -20, 110,
-      &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL, 0 },
-    { MODEL_UKIKI,      0.45f, -110, -20, 110,
-      &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC, 0 },
-    { MODEL_MIPS,       0.45f, -110, -20, 110,
-      &mips_seg6_anims_06015634[0], LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS, 0 },
+    { MODEL_STAR,       -1,          0, 0.35f, -130,  40,  90 },
+    { MODEL_1UP,        -1,          1, 0.70f,    0,   0,   0 },
+    { MODEL_BOWSER_KEY, -1,          0, 0.16f, -130,  20,  90 },
+    { MODEL_RED_COIN,   -1,          1, 0.70f,    0,   0,   0 },
+    { MODEL_NONE,       PET_PENGUIN, 0, 0.30f, -110, -20, 110 },
+    { MODEL_NONE,       PET_UKIKI,   0, 0.45f, -110, -20, 110 },
+    { MODEL_NONE,       PET_MIPS,    0, 0.45f, -110, -20, 110 },
+    { MODEL_NONE,       PET_BOO,     0, 0.22f, -140,  60, 110 },
+    { MODEL_NONE,       PET_MOLE,    0, 0.45f, -110, -20, 110 },
+    { MODEL_NONE,       PET_BAT,     0, 0.40f, -130,  40, 100 },
 };
 
 /* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
-   a level without that model */
+   the model is not there */
 static s32 practice_hold_index(void) {
     s32 i = gPracticeHoldItem - 3;
 
     if (gMarioStates[0].heldObj != NULL || i < 0 || i >= (s32) ARRAY_COUNT(sHoldModels)) {
         return -1;
     }
-    if (sHoldModels[i].level1 != 0 && gCurrLevelNum != sHoldModels[i].level1
-        && gCurrLevelNum != sHoldModels[i].level2) {
+    if (sHoldModels[i].pet >= 0 && practice_pet_node(sHoldModels[i].pet) == NULL) {
         return -1;
     }
     return i;
@@ -442,19 +440,31 @@ static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *m
            overwrite the HOLP with the position of the decoration */
         if (callContext == GEO_CONTEXT_RENDER) {
             struct GraphNodeObject *gfx = &sHoldDummy.header.gfx;
+            s32 pet = sHoldModels[i].pet;
 
-            gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
-            if (sHoldModels[i].anim != NULL) {
-                gfx->node.flags = GRAPH_RENDER_ACTIVE | GRAPH_RENDER_HAS_ANIMATION;
-                geo_obj_init_animation(gfx, (struct Animation **) sHoldModels[i].anim);
+            gfx->node.flags = GRAPH_RENDER_ACTIVE;
+            if (pet >= 0) {
+                gfx->sharedChild = practice_pet_node(pet);
+                gfx->node.flags |= GRAPH_RENDER_HAS_ANIMATION;
+                practice_pet_animate(gfx, pet, FALSE);
             } else {
-                gfx->node.flags = GRAPH_RENDER_ACTIVE;
+                gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
                 gfx->animInfo.curAnim = NULL;
             }
             vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale,
                       sHoldModels[i].scale);
-            vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
-            sHoldDummy.oAnimState = (gPracticeUkikiCap && sHoldModels[i].model == MODEL_UKIKI)
+            if (sHoldModels[i].billboard) {
+                /* around Mario's middle, a step towards the camera */
+                struct MarioState *m = &gMarioStates[0];
+                s16 a = atan2s(gLakituState.pos[2] - m->pos[2], gLakituState.pos[0] - m->pos[0])
+                        - m->marioObj->header.gfx.angle[1];
+                vec3s_set(node->translation, 160 + (s16)(sins(a) * 240.0f), 0,
+                          (s16)(coss(a) * 240.0f));
+            } else {
+                vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
+            }
+            sHoldDummy.oOpacity = 255;
+            sHoldDummy.oAnimState = (gPracticeUkikiCap && pet == PET_UKIKI)
                                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
             node->objNode = &sHoldDummy;
         }
@@ -490,17 +500,18 @@ extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
 #define FOLLOW_CRUMBS 64
 #define FOLLOW_GAP    220.0f
 
+/* by gPracticeFollower - 1 */
 static const struct {
-    u8 model, level1, level2, walk, idle;
+    u8 pet;
     f32 scale;
-    const struct Animation *const *anims;
+    f32 hover;
 } sFollowers[] = {
-    { MODEL_PENGUIN, LEVEL_CCM, LEVEL_SL, PENGUIN_ANIM_WALK, PENGUIN_ANIM_IDLE, 1.0f,
-      penguin_seg5_anims_05008B74 },
-    { MODEL_UKIKI, LEVEL_TTM, LEVEL_HMC, UKIKI_ANIM_RUN, UKIKI_ANIM_ITCH, 1.0f,
-      ukiki_seg5_anims_05015784 },
-    { MODEL_MIPS, LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS, 1, 0, 1.0f,
-      mips_seg6_anims_06015634 },
+    { PET_PENGUIN, 1.0f,   0.0f },
+    { PET_UKIKI,   1.0f,   0.0f },
+    { PET_MIPS,    1.0f,   0.0f },
+    { PET_BOO,     0.45f, 70.0f },
+    { PET_MOLE,    0.8f,   0.0f },
+    { PET_BAT,     0.8f, 100.0f },
 };
 
 static struct Object *sFollowObj;
@@ -522,7 +533,7 @@ static void practice_follower_update(void) {
     struct Object *o;
 
     if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
-        || (gCurrLevelNum != sFollowers[i].level1 && gCurrLevelNum != sFollowers[i].level2)) {
+        || practice_pet_node(sFollowers[i].pet) == NULL) {
         if (follower_alive()) {
             obj_mark_for_deletion(sFollowObj);
         }
@@ -568,16 +579,19 @@ static void practice_follower_update(void) {
     }
 
     if (!follower_alive()) {
-        sFollowObj = spawn_object(m->marioObj, sFollowers[i].model, bhvStaticObject);
+        sFollowObj = spawn_object(m->marioObj, MODEL_NONE, bhvStaticObject);
         if (sFollowObj == NULL) return;
         sFollowObj->oHealth = FOLLOW_MARK;
     }
     o = sFollowObj;
-    o->oAnimState = (gPracticeUkikiCap && sFollowers[i].model == MODEL_UKIKI)
+    o->oAnimState = (gPracticeUkikiCap && sFollowers[i].pet == PET_UKIKI)
                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
-    o->header.gfx.sharedChild = gLoadedGraphNodes[sFollowers[i].model];
-    geo_obj_init_animation(&o->header.gfx, (struct Animation **)
-        &sFollowers[i].anims[moving ? sFollowers[i].walk : sFollowers[i].idle]);
+    o->oOpacity = 255;
+    o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);
+    practice_pet_animate(&o->header.gfx, sFollowers[i].pet, moving);
+    if (sFollowers[i].hover > 0.0f) {   /* a flyer floats and bobs */
+        pos[1] += sFollowers[i].hover + 12.0f * sins((u16)(gGlobalTimer * 0x500));
+    }
     o->oPosX = pos[0];
     o->oPosY = pos[1];
     o->oPosZ = pos[2];
@@ -591,13 +605,18 @@ static void practice_follower_update(void) {
 static void practice_dx_after_objects(void) {
     struct MarioState *m = gMarioState;
 
+    practice_pets_update(
+        gPracticeHoldItem >= 3 && gPracticeHoldItem < 3 + (s32) ARRAY_COUNT(sHoldModels)
+            ? sHoldModels[gPracticeHoldItem - 3].pet : -1,
+        gPracticeFollower > 0 && gPracticeFollower <= (s32) ARRAY_COUNT(sFollowers)
+            ? sFollowers[gPracticeFollower - 1].pet : -1);
     practice_follower_update();
     /* UKIKI CAP: while a Ukiki is around (held or following), it wears the cap
        and Mario goes without (looks only) */
     if (gPracticeUkikiCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
         && ((gPracticeFollower == 2 && follower_alive())
             || (practice_hold_index() >= 0
-                && sHoldModels[practice_hold_index()].model == MODEL_UKIKI))) {
+                && sHoldModels[practice_hold_index()].pet == PET_UKIKI))) {
         m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;
     }
 
@@ -605,7 +624,7 @@ static void practice_dx_after_objects(void) {
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
     }
     /* carry it on the open hand instead of a fist */
-    if (practice_hold_index() >= 0 && !sHoldModels[practice_hold_index()].fist && m != NULL
+    if (practice_hold_index() >= 0 && !sHoldModels[practice_hold_index()].billboard && m != NULL
         && m->marioBodyState->handState == MARIO_HAND_FISTS) {
         m->marioBodyState->handState = MARIO_HAND_OPEN;
     }

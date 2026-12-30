@@ -1396,6 +1396,8 @@ SECTIONS
     ASSERT((_engineSegmentNoloadEnd <= _framebuffersSegmentNoloadStart), "Error: engine segment extended into framebuffers.")
     ASSERT((_framebuffersSegmentNoloadEnd <= RDRAM_END), "Error: framebuffers segment extended past RDRAM end")
 #if PRACTICE_ROM
+    /* GHOST_RACEREC_BASE (ghost.h): fixed buffers, invisible to the linker otherwise. */
+    ASSERT((_practiceSegmentNoloadEnd <= 0x80468000), "Error: practice segment runs into the ghost race buffers.")
     ASSERT((_practiceSegmentNoloadEnd <= SEG_PRACTICE_END), "Error: practice segment extended into the savestate slots.")
 #endif
 }

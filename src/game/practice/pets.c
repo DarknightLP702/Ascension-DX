@@ -1,0 +1,417 @@
+#include "config.h"
+#if PRACTICE_ROM
+
+/* pets.c - permanently loaded pet models.
+ *
+ * The game only has a pet's model in memory while its level is loaded. Here the
+ * chosen model is read from the ROM, and just the parts its geo
+ * layout and animations use are copied into a fixed Expansion RAM pool. All
+ * segmented pointers in the copy are rewritten to physical addresses, so it
+ * works in every level. The game's own model data is never modified.
+ */
+
+#include <ultra64.h>
+#include "sm64.h"
+#include "model_ids.h"
+#include "object_constants.h"
+#include "segment_symbols.h"
+#include "engine/geo_layout.h"
+#include "engine/graph_node.h"
+#include "game/decompress.h"
+#include "game/memory.h"
+#include "game/object_helpers.h"
+#include "../../../actors/group6.h"     /* Ukiki */
+#include "../../../actors/group7.h"     /* penguin */
+#include "../../../actors/group9.h"     /* Boo */
+#include "../../../actors/group15.h"    /* MIPS */
+#include "../../../actors/group17.h"    /* bat (Swoop) */
+#include "ghost.h"                      /* fixed Expansion RAM layout */
+#include "pets.h"
+
+
+#define PET_POOL        0x804E4000      /* above the ghost browser list, to 0x80500000 */
+#define PET_SLOT_SIZE   0x0E000         /* two slots: hand and follower */
+/* load-time scratch: the ghost's tinted Mario copy, rebuilt when next needed */
+#define TMP_DATA        (gGhostGroup0Copy + 0x00000)
+#define TMP_GEO         (gGhostGroup0Copy + 0x10000)
+#define TMP_PACKED      (gGhostGroup0Copy + 0x14000)
+
+/* frames to wait before overwriting a slot: the RSP may still be drawing it */
+#define SLOT_WAIT 3
+
+#define SEEN_MAX 256
+#define CAP_LIGHTS_MAX 8
+
+extern s32 gMarioCapEnabled, gMarioCapR, gMarioCapG, gMarioCapB;   /* mario_colors.c */
+
+struct PetDef {
+    u8 *packedStart, *packedEnd, *geoStart, *geoEnd;
+    u8 seg, geoSeg;
+    u8 withCap;                       /* also copy the cap model (segment 3) */
+    const void *geo;
+    const void *anims;                /* segmented animation table, or NULL */
+    u8 idle, walk;
+};
+
+static struct PetSlot {
+    s32 pet;                      /* loaded pet + 1, 0 = empty */
+    s32 wait;
+    struct GraphNode *node;
+    struct Animation *anim[2];    /* idle, walk */
+    /* copied cap lights, so they can follow Mario's cap colour */
+    struct { u8 *col; u8 shade; } capLight[CAP_LIGHTS_MAX];
+    s32 capLightCount;
+    u32 capColor;
+} sSlots[2];
+
+/* the slot being loaded */
+static struct PetSlot *sSlot;
+static u8 *sNext, *sEnd;
+static u8 sSeg, sWithCap, sFailed;
+
+/* what has been copied already for the model being loaded */
+static struct { u32 src, size; u8 *dst; } sSeen[SEEN_MAX];
+static s32 sSeenCount;
+
+static void *pool_alloc(u32 size) {
+    u8 *p = sNext;
+
+    size = (size + 7) & ~7;
+    if (p + size > sEnd) {
+        sFailed = TRUE;
+        return NULL;
+    }
+    sNext = p + size;
+    return p;
+}
+
+static s32 wanted(u32 addr) {
+    u32 seg = addr >> 24;
+
+    return seg == sSeg || (sWithCap && seg == 3);
+}
+
+static u8 *source(u32 addr) {
+    if ((addr >> 24) == sSeg) {
+        return TMP_DATA + (addr & 0x00FFFFFF);
+    }
+    return segmented_to_virtual((void *) addr);
+}
+
+static u32 physical(const void *p) {
+    return (u32) p & 0x1FFFFFFF;
+}
+
+static u8 *find_copy(u32 addr, u32 size) {
+    s32 i;
+
+    for (i = 0; i < sSeenCount; i++) {
+        if (sSeen[i].src == addr && sSeen[i].size >= size) {
+            return sSeen[i].dst;
+        }
+    }
+    return NULL;
+}
+
+static void remember(u32 addr, u32 size, u8 *dst) {
+    if (sSeenCount < SEEN_MAX) {
+        sSeen[sSeenCount].src = addr;
+        sSeen[sSeenCount].size = size;
+        sSeen[sSeenCount].dst = dst;
+        sSeenCount++;
+    }
+}
+
+/* copy a block of vertices, texels or lights; returns its physical address */
+static u32 copy_data(u32 addr, u32 size) {
+    u8 *dst, *src;
+    u32 i;
+
+    if (!wanted(addr)) return addr;
+    dst = find_copy(addr, size);
+    if (dst == NULL) {
+        dst = pool_alloc(size);
+        if (dst == NULL) return addr;
+        src = source(addr);
+        for (i = 0; i < size; i++) dst[i] = src[i];
+        remember(addr, size, dst);
+    }
+    return physical(dst);
+}
+
+/* bytes the next load command reads from the image set by cmd */
+static u32 texture_size(const Gfx *cmd) {
+    u32 siz = (cmd->words.w0 >> 19) & 3;
+    u32 width = (cmd->words.w0 & 0xFFF) + 1;
+    s32 i;
+
+    for (i = 1; i < 8; i++) {
+        u32 w1 = cmd[i].words.w1;
+        u8 op = cmd[i].words.w0 >> 24;
+
+        if (op == (u8) G_LOADBLOCK) {
+            return ((((w1 >> 12) & 0xFFF) + 1) << siz) >> 1;
+        }
+        if (op == (u8) G_LOADTILE) {
+            return ((width * (((w1 & 0xFFF) >> 2) + 1)) << siz) >> 1;
+        }
+        if (op == (u8) G_LOADTLUT) {
+            return (((w1 >> 14) & 0x3FF) + 1) * 2;
+        }
+    }
+    return 4096;
+}
+
+static void note_cap_light(u32 src, u32 dstPhys) {
+    u8 *col = (u8 *) (dstPhys | 0x80000000);
+
+    /* the cap's red parts: pure red at some brightness */
+    if ((src >> 24) == 3 && col[0] != 0 && col[1] == 0 && col[2] == 0
+        && sSlot->capLightCount < CAP_LIGHTS_MAX) {
+        sSlot->capLight[sSlot->capLightCount].col = col;
+        sSlot->capLight[sSlot->capLightCount].shade = col[0];
+        sSlot->capLightCount++;
+    }
+}
+
+static u32 copy_dl(u32 addr) {
+    const Gfx *src;
+    Gfx *dst;
+    u32 count, i;
+    u8 *seen;
+
+    if (!wanted(addr)) return addr;
+    seen = find_copy(addr, 1);
+    if (seen != NULL) return physical(seen);
+
+    src = (const Gfx *) source(addr);
+    for (count = 1; count < 1024; count++) {
+        u32 w0 = src[count - 1].words.w0;
+        u8 op = w0 >> 24;
+
+        if (op == (u8) G_ENDDL || (op == (u8) G_DL && ((w0 >> 16) & 0xFF) != G_DL_PUSH)) break;
+    }
+    dst = pool_alloc(count * sizeof(Gfx));
+    if (dst == NULL) return addr;
+    remember(addr, 1, (u8 *) dst);
+
+    for (i = 0; i < count; i++) {
+        u32 w0 = src[i].words.w0;
+        u32 w1 = src[i].words.w1;
+        u8 op = w0 >> 24;
+
+        if (op == (u8) G_DL) {
+            w1 = copy_dl(w1);
+        } else if (op == (u8) G_VTX) {
+            w1 = copy_data(w1, w0 & 0xFFFF);
+        } else if (op == (u8) G_SETTIMG) {
+            w1 = copy_data(w1, texture_size(&src[i]));
+        } else if (op == (u8) G_MOVEMEM) {
+            u32 orig = w1;
+
+            w1 = copy_data(w1, w0 & 0xFFFF);
+            if (w1 != orig) note_cap_light(orig, w1);
+        }
+        dst[i].words.w0 = w0;
+        dst[i].words.w1 = w1;
+    }
+    return physical(dst);
+}
+
+static void copy_tree(struct GraphNode *first) {
+    struct GraphNode *n = first;
+
+    if (first == NULL) return;
+    do {
+        if (n->type == GRAPH_NODE_TYPE_ANIMATED_PART || n->type == GRAPH_NODE_TYPE_DISPLAY_LIST
+            || n->type == GRAPH_NODE_TYPE_TRANSLATION_ROTATION
+            || n->type == GRAPH_NODE_TYPE_TRANSLATION || n->type == GRAPH_NODE_TYPE_ROTATION
+            || n->type == GRAPH_NODE_TYPE_SCALE) {
+            /* all of these keep the display list right after the node header */
+            struct GraphNodeDisplayList *node = (struct GraphNodeDisplayList *) n;
+
+            if (node->displayList != NULL) {
+                node->displayList = (void *) copy_dl((u32) node->displayList);
+            }
+        }
+        if (n->type == GRAPH_NODE_TYPE_GENERATED_LIST) {
+            struct GraphNodeGenerated *gen = (struct GraphNodeGenerated *) n;
+
+            /* the mole carries its rock with this: there is no rock here */
+            if ((void *) gen->fnNode.func == (void *) geo_update_projectile_pos_from_parent) {
+                gen->fnNode.func = NULL;
+            }
+        }
+        copy_tree(n->children);
+        n = n->next;
+    } while (n != first);
+}
+
+static struct Animation *copy_anim(const void *table, s32 index) {
+    u32 addr = *(u32 *) source((u32) table + index * 4);
+    const struct Animation *src = (const struct Animation *) source(addr);
+    struct Animation *dst = pool_alloc(sizeof(struct Animation));
+    const u16 *pairs = (const u16 *) source((u32) src->index);
+    s32 n = (src->unusedBoneCount + 1) * 6;
+    u32 values = 0;
+    s32 i;
+
+    if (dst == NULL) return NULL;
+    for (i = 0; i < n; i += 2) {
+        u32 end = pairs[i] + pairs[i + 1];
+        if (end > values) values = end;
+    }
+    *dst = *src;
+    dst->index = (const u16 *) copy_data((u32) src->index, n * sizeof(u16));
+    dst->values = (const s16 *) copy_data((u32) src->values, values * sizeof(s16));
+    return dst;
+}
+
+static void rom_read(u8 *dst, u8 *start, u8 *end) {
+    static OSMesgQueue queue;
+    static OSMesg msg;
+    static OSIoMesg io;
+    u32 size = (end - start + 15) & ~15;
+
+    osCreateMesgQueue(&queue, &msg, 1);
+    osInvalDCache(dst, size);
+    osPiStartDma(&io, OS_MESG_PRI_NORMAL, OS_READ, (uintptr_t) start, dst, size, &queue);
+    osRecvMesg(&queue, NULL, OS_MESG_BLOCK);
+}
+
+static void load_pet(struct PetSlot *slot, const struct PetDef *def) {
+    struct AllocOnlyPool pool;
+    void *oldGeo;
+
+    rom_read(TMP_PACKED, def->packedStart, def->packedEnd);
+    decompress(TMP_PACKED, TMP_DATA);
+    rom_read(TMP_GEO, def->geoStart, def->geoEnd);
+
+    sSlot = slot;
+    sSeg = def->seg;
+    sWithCap = def->withCap;
+    sSeenCount = 0;
+    sFailed = FALSE;
+    sNext = (u8 *) PET_POOL + (slot - sSlots) * PET_SLOT_SIZE;
+    sEnd = sNext + PET_SLOT_SIZE;
+    slot->capLightCount = 0;
+    slot->capColor = 0xFF0000;
+    slot->anim[0] = slot->anim[1] = NULL;
+
+    /* build the graph nodes from the geo layout, as a level script would */
+    pool.totalSpace = 0x1000;
+    pool.usedSpace = 0;
+    pool.startPtr = pool.freePtr = pool_alloc(pool.totalSpace);
+    oldGeo = get_segment_base_addr(def->geoSeg);
+    set_segment_base_addr(def->geoSeg, TMP_GEO);
+    slot->node = process_geo_layout(&pool, (void *) def->geo);
+    set_segment_base_addr(def->geoSeg, oldGeo);
+
+    copy_tree(slot->node);
+    if (def->anims != NULL) {
+        slot->anim[0] = copy_anim(def->anims, def->idle);
+        slot->anim[1] = copy_anim(def->anims, def->walk);
+    }
+    if (sFailed) {            /* out of room: leave this pet out */
+        slot->node = NULL;
+    }
+    osWritebackDCacheAll();
+}
+
+static void load_into(struct PetSlot *slot, s32 pet) {
+#define ROM(group) _##group##_mio0SegmentRomStart, _##group##_mio0SegmentRomEnd, \
+                   _##group##_geoSegmentRomStart, _##group##_geoSegmentRomEnd
+    const struct PetDef defs[PET_COUNT] = {
+        { ROM(group7),  0x05, 0x0C, FALSE, penguin_geo, penguin_seg5_anims_05008B74,
+          PENGUIN_ANIM_IDLE, PENGUIN_ANIM_WALK },
+        { ROM(group6),  0x05, 0x0C, TRUE,  ukiki_geo, ukiki_seg5_anims_05015784,
+          UKIKI_ANIM_ITCH, UKIKI_ANIM_RUN },
+        { ROM(group15), 0x06, 0x0D, FALSE, mips_geo, mips_seg6_anims_06015634, 0, 1 },
+        { ROM(group9),  0x05, 0x0C, FALSE, boo_geo, NULL, 0, 0 },
+        { ROM(group6),  0x05, 0x0C, FALSE, monty_mole_geo, monty_mole_seg5_anims_05007248, 1, 1 },
+        { ROM(group17), 0x06, 0x0D, FALSE, swoop_geo, swoop_seg6_anims_060070D0, 0, 0 },
+    };
+#undef ROM
+
+    load_pet(slot, &defs[pet]);
+}
+
+static void update_slot(struct PetSlot *slot, s32 pet) {
+    if (slot->pet == pet + 1) return;
+    if (slot->pet != 0) {              /* let go first, overwrite later */
+        slot->pet = 0;
+        slot->wait = SLOT_WAIT;
+    }
+    if (slot->wait > 0) {
+        slot->wait--;
+        return;
+    }
+    /* loading borrows the ghost's memory, so never during a race or replay */
+    if (pet < 0 || ghost_race_active() || ghost_replay_active()) return;
+    ghost_render_forget_tint_copy();
+    load_into(slot, pet);
+    slot->pet = pet + 1;
+}
+
+static void update_cap_color(struct PetSlot *slot) {
+    u32 r = 255, g = 0, b = 0, color;
+    s32 i, k;
+
+    if (gMarioCapEnabled) {
+        r = gMarioCapR & 0xFF;
+        g = gMarioCapG & 0xFF;
+        b = gMarioCapB & 0xFF;
+    }
+    color = (r << 16) | (g << 8) | b;
+    if (slot->pet == 0 || color == slot->capColor) return;
+    slot->capColor = color;
+
+    for (i = 0; i < slot->capLightCount; i++) {
+        u8 *col = slot->capLight[i].col;
+        u32 shade = slot->capLight[i].shade;
+
+        /* a light is colour, pad, copy of the colour */
+        for (k = 0; k <= 4; k += 4) {
+            col[k + 0] = r * shade / 255;
+            col[k + 1] = g * shade / 255;
+            col[k + 2] = b * shade / 255;
+        }
+        osWritebackDCache(col, 8);
+    }
+}
+
+void practice_pets_update(s32 handPet, s32 followPet) {
+    update_slot(&sSlots[0], handPet);
+    update_slot(&sSlots[1], followPet);
+    update_cap_color(&sSlots[0]);
+    update_cap_color(&sSlots[1]);
+}
+
+static struct PetSlot *slot_of(s32 pet) {
+    if (sSlots[0].pet == pet + 1) return &sSlots[0];
+    if (sSlots[1].pet == pet + 1) return &sSlots[1];
+    return NULL;
+}
+
+struct GraphNode *practice_pet_node(s32 pet) {
+    struct PetSlot *slot = slot_of(pet);
+
+    return slot != NULL ? slot->node : NULL;
+}
+
+void practice_pet_animate(struct GraphNodeObject *gfx, s32 pet, s32 moving) {
+    struct PetSlot *slot = slot_of(pet);
+    struct Animation *anim = slot != NULL ? slot->anim[moving != 0] : NULL;
+
+    if (gfx->animInfo.curAnim != anim) {
+        gfx->animInfo.curAnim = anim;
+        if (anim != NULL) {
+            gfx->animInfo.animFrame =
+                anim->startFrame + ((anim->flags & ANIM_FLAG_BACKWARD) ? 1 : -1);
+            gfx->animInfo.animAccel = 0;
+            gfx->animInfo.animYTrans = 0;
+        }
+    }
+}
+
+#endif /* PRACTICE_ROM */

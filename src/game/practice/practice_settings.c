@@ -349,10 +349,10 @@ static void pset_unpack(const u8 *buf) {
 #endif
 
     gPracticeHoldItem  = buf[n++];
-    if (gPracticeHoldItem > 9) gPracticeHoldItem = 0;
+    if (gPracticeHoldItem > 12) gPracticeHoldItem = 0;
     gPracticeStarJump  = buf[n++] == 1;
     gPracticeFollower  = buf[n++];
-    if (gPracticeFollower > 3) gPracticeFollower = 0;
+    if (gPracticeFollower > 6) gPracticeFollower = 0;
     gPracticeUkikiCap  = buf[n++] == 1;
 
     /* re-arm the color hot mirrors — this unpack may have changed color

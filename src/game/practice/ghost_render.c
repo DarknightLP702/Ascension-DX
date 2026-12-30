@@ -117,6 +117,11 @@ static void ghost_tint_ensure(void) {
     sTintReady = 1;
 }
 
+/* pets.c borrows the copy's memory while loading; build it again next time */
+void ghost_render_forget_tint_copy(void) {
+    sTintReady = 0;
+}
+
 /* swap-IN (runs in the transparent bucket, right before the ghost's DLs): force the
    vanish dither (build-time, picks the geo branch) + remap segment 4 to the blue
    copy (execution-time, so the ghost's light/vtx/tex refs resolve there). */
