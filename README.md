@@ -40,7 +40,7 @@ Pick one under CUSTOMIZE > PETS AND ITEMS > **FOLLOW PET**. They are for looks o
 | Bat | flies beside Mario | flies | flies | in the hand |
 | Owl | flies | flies | flies | on the shoulder |
 
-**PET CAP** puts Mario's cap on the pet's head or back, in your cap colour. With **MARIO CAP TOO** on, Mario keeps wearing his.
+**PET CAP** puts Mario's cap on the pet's head or back, in your cap colour. The pet's cap shows Mario's cap letter, or its own with **PET LETTER**. With **MARIO CAP TOO** on, Mario keeps wearing his.
 
 ### Hotkeys
 Change pets and items without opening the menu:

@@ -22,6 +22,8 @@ extern s32 gCapEmblemHot;               /* hot mirror: 1 -> update must run */
 extern s32 gCapEmblemFlip;              /* 1 = rotate glyph 180 (Waluigi L) */
 
 void cap_emblem_update(void);           /* per-frame apply (idle-clean when OFF) */
+extern s32 gPetEmblemChar;              /* cap letter of the pets: 0 = same as Mario */
+u32 cap_emblem_pet_texture(void);       /* texture address for the pet cap's logo */
 void cap_emblem_char_changed(void);     /* menu onChange: letter cycle */
 void cap_emblem_preset_changed(void);   /* menu onChange: letter color-preset */
 void cap_emblem_rgb_changed(void);      /* menu onChange: letter R/G/B -> CUSTOM */

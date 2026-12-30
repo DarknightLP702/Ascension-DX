@@ -562,11 +562,14 @@ static const SubItem sEmblemItems[] = {
 /* COLORS submenu removed — MARIO/STARS/COINS/HUD now live directly here. */
 static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
 static const char *const sPetCapLabels[] = { "OFF", "HEAD", "BACK" };
+static const char *const sPetLetterLabels[] = {
+    "SAME", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 static const SubItem sPetItems[] = {
     { "HOLD ITEM",    STYPE_CYCLE,  &sItemSel,   0,0, 7, sItemLabels,  NULL, NULL, 0, item_changed },
     { "PET ON MARIO", STYPE_CYCLE,  &sCarrySel,  0,0, 8, sCarryLabels, NULL, NULL, 0, carry_changed },
     { "FOLLOW PET",   STYPE_CYCLE,  &gPracticeFollower, 0,0, 8, sFollowLabels, NULL, NULL, 0 },
     { "PET CAP",   STYPE_CYCLE,  &gPracticeUkikiCap, 0,0, 3, sPetCapLabels, NULL, NULL, 0 },
+    { "  PET LETTER", STYPE_CYCLE, &gPetEmblemChar, 0,0, 37, sPetLetterLabels, NULL, &gPracticeUkikiCap, 1 },
     { "  MARIO CAP TOO", STYPE_TOGGLE, &gPracticeKeepCap, 0,0, 0, NULL,       NULL, &gPracticeUkikiCap, 1 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))

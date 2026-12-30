@@ -218,7 +218,7 @@ static u16 pset_checksum(const u8 *p, s32 n) {
 }
 
 extern s32 gPracticeUkikiCap, gPracticeFollower, gPracticeHoldItem, gPracticeStarJump;   /* practice_menu.c */
-extern s32 gPracticeKeepCap, gValFpsOn;
+extern s32 gPracticeKeepCap, gValFpsOn, gPetEmblemChar;
 
 /* pack the live settings into buf (PSET_BUF_SIZE bytes) */
 static void pset_pack(u8 *buf) {
@@ -291,6 +291,7 @@ static void pset_pack(u8 *buf) {
     buf[n++] = (u8) gPracticeUkikiCap;
     buf[n++] = (u8) gPracticeKeepCap;    /* DX 1.3 */
     buf[n++] = (u8) gValFpsOn;
+    buf[n++] = (u8) gPetEmblemChar;
 
     /* checksum over everything after the header (byte 8 onward) */
     {
@@ -360,6 +361,8 @@ static void pset_unpack(const u8 *buf) {
     if (gPracticeUkikiCap > 2) gPracticeUkikiCap = 0;
     gPracticeKeepCap   = buf[n++] == 1;
     gValFpsOn          = buf[n++] == 1;
+    gPetEmblemChar     = buf[n++];
+    if (gPetEmblemChar > 36) gPetEmblemChar = 0;
 
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the
