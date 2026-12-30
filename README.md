@@ -10,7 +10,6 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 ## What it does
 - **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios.
 - **Ghosts:** record, replay and race them, stored on SD (console) or on your PC (emulator).
-- **Online mode:** upload, browse and race ghosts from the community database.
 - **Pets:** seven creatures from the game follow you through every level.
 - **Customize:** HUD, fonts, Mario colours and cap letter, presets that stay saved.
 - **JP and US**, for console and emulator.
@@ -104,8 +103,7 @@ Use `VERSION=us` for the US ROM. The result is in `build/<version>/` (emulator b
 toolchain is the one of the [sm64 decompilation](https://github.com/n64decomp/sm64). The practice code is in
 [`src/game/practice/`](src/game/practice).
 
-The Ghost Bridge (in the release ZIP, with permission) and the online server are Louis'. Their source is not part of
-this repository.
+The Ghost Bridge (in the release ZIP, with permission) is Louis'. Its source is not part of this repository.
 
 ## Credits
 - Louis ([csx-ally](https://github.com/csx-ally)) for Ascension and the Ghost Bridge
