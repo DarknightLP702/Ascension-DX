@@ -518,6 +518,7 @@ static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *m
 #define RIDER_NODES 24      /* two per head: decoration and flying follower */
 /* the follower that sits on Mario's back while Mario flies, or NULL */
 static struct Object *sBackRider;
+static struct GraphNodeRotation sBackTurn;   /* leans it onto Mario's back */
 static struct GraphNodeHeldObject sRiders[RIDER_NODES];
 static s32 sRiderCount;
 
@@ -527,7 +528,7 @@ static Gfx *practice_rider_pos(s32 callContext, struct GraphNode *b, UNUSED Mat4
     if (callContext == GEO_CONTEXT_RENDER && node->playerIndex != 0) {
         node->objNode = gCurGraphNodeObject == &gMarioObject->header.gfx ? sBackRider : NULL;
         /* from the head joint, along Mario's own axes: back and up */
-        vec3s_set(node->translation, 0, 100, -220);
+        vec3s_set(node->translation, 0, 40, -240);
     } else if (callContext == GEO_CONTEXT_RENDER) {
         s32 i = practice_hold_index();
 
@@ -847,6 +848,16 @@ static void practice_follower_update(void) {
 
         vec3f_set(o->header.gfx.scale, small, small, small);
         practice_pet_animate(&o->header.gfx, sFollowers[i].pet, PET_STAND);
+        /* holds on like a backpack: belly on Mario's back, head at the neck */
+        if (o->header.gfx.sharedChild != NULL) {
+            Vec3s lean;
+
+            vec3s_set(lean, 0x3000, 0, 0);
+            init_graph_node_rotation(NULL, &sBackTurn, LAYER_OPAQUE, NULL, lean);
+            /* only borrow the model as a child: its own links stay untouched */
+            sBackTurn.node.children = o->header.gfx.sharedChild;
+            o->header.gfx.sharedChild = &sBackTurn.node;
+        }
         /* drawn at the joint instead of on its own */
         o->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
         sBackRider = o;
