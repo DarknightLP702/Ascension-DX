@@ -27,6 +27,7 @@ extern s32 gValDustOn;                  /* dust-frame counter on/off */
 extern s32 gValCustomOn;                /* master ON/OFF for the 5 custom slots */
 extern s32 gValWkOn;                    /* HUD tab: wallkick-frame display */
 extern s32 gValPosOn;                   /* Mario X/Y/Z readout (left) */
+extern s32 gValFpsOn;
 extern s32 gValCamOn;                   /* camera pos/focus/yaw/mode readout */
 
 /* Per-frame value cache (called from practice_main_update during gameplay). */

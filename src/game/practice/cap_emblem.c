@@ -29,6 +29,7 @@ s32 gCapEmblemPreset = MCOL_RED;
 s32 gCapEmblemR = 255, gCapEmblemG = 0, gCapEmblemB = 0;
 s32 gCapEmblemBasePreset = MCOL_WHITE;
 s32 gCapEmblemBaseR = 255, gCapEmblemBaseG = 255, gCapEmblemBaseB = 255;
+s32 gPetEmblemChar = 0;
 s32 gCapEmblemHot = 1;   /* starts 1, self-corrects to 0 when idle */
 s32 gCapEmblemFlip = 0;  /* 1 = rotate the glyph 180 (Waluigi's upside-down L) */
 
@@ -111,6 +112,30 @@ static void bake_glyph(u16 *tex) {
             tex[i] = (r5 >= 0x10 && g5 <= 0x0A && b5 <= 0x0A) ? ink : base;
         }
     }
+}
+
+/* The pets share Mario's logo, or get a copy with a letter of their own in the
+   same colours. */
+u32 cap_emblem_pet_texture(void) {
+    static ALIGNED8 u16 sPetTex[CAP_TEX_PX];
+    static s32 sLetter, sInk, sBase, sFlip;
+    s32 ink = rgb_to_5551(gCapEmblemR, gCapEmblemG, gCapEmblemB);
+    s32 base = rgb_to_5551(gCapEmblemBaseR, gCapEmblemBaseG, gCapEmblemBaseB);
+    s32 mario = gCapEmblemChar;
+
+    if (gPetEmblemChar == 0) return (u32) mario_texture_m_logo;
+    if (gPetEmblemChar != sLetter || ink != sInk || base != sBase || gCapEmblemFlip != sFlip) {
+        cache_pristine((u16 *) segmented_to_virtual(mario_texture_m_logo));
+        gCapEmblemChar = gPetEmblemChar;
+        bake_glyph(sPetTex);
+        gCapEmblemChar = mario;
+        osWritebackDCache(sPetTex, sizeof(sPetTex));
+        sLetter = gPetEmblemChar;
+        sInk = ink;
+        sBase = base;
+        sFlip = gCapEmblemFlip;
+    }
+    return (u32) sPetTex & 0x1FFFFFFF;
 }
 
 #if PRACTICE_ENABLE_GHOSTS

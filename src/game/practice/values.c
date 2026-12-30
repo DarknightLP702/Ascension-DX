@@ -16,6 +16,7 @@
 #include "../../../include/PR/os_cont.h"
 
 extern struct MarioState *gMarioState;
+extern u32 gNumVblanks;
 
 /* ---- menu-bound globals (defaults = off / screen) ---- */
 s32 gValAngleOn  = 0;
@@ -32,6 +33,7 @@ s32 gValDustOn   = 0;
 s32 gValCustomOn = 0;
 s32 gValWkOn     = 0;
 s32 gValPosOn    = 0;   /* Mario X/Y/Z readout (left side) — capture spawn coords */
+s32 gValFpsOn    = 0;   /* frames drawn per second (30 = no lag) */
 s32 gValCamOn    = 0;   /* camera pos/focus/yaw/mode readout (capture cam setup) */
 
 /* ---- cached values (refreshed each gameplay frame) ---- */
@@ -208,7 +210,7 @@ s32 values_hud_override(s32 bind, s32 *out) {
    (no per-frame float math / I-cache traffic when the whole tab is off). */
 s32 values_any_on(void) {
     return gValAngleOn || gValFSpeedOn || gValVSpeedOn || gValLagOn
-        || gValDustOn  || gValCustomOn || gValWkOn || gValPosOn;
+        || gValDustOn  || gValCustomOn || gValWkOn || gValPosOn || gValFpsOn;
 }
 
 /* ---------------------------------------------------------------------------
@@ -304,6 +306,26 @@ void values_render(s32 *br_y) {
         pgfx_str(8, 150, pbuf);
         pn = 0; app_str(pbuf, &pn, "Z:"); app_int(pbuf, &pn, safe_ftoi(gMarioState->pos[2])); pbuf[pn] = 0;
         pgfx_str(8, 138, pbuf);
+    }
+
+    if (gValFpsOn) {   /* top left, averaged over one second (60 vblanks) */
+        static u32 sFpsStart;
+        static s32 sFpsFrames, sFps = 30;
+        char fbuf[12];
+        s32 fn = 0;
+        u32 passed = gNumVblanks - sFpsStart;
+
+        sFpsFrames++;
+        if (passed >= 60) {
+            /* a long gap (level load, value was off) only restarts the count */
+            if (passed < 180) sFps = (sFpsFrames * 60 + (s32) passed / 2) / (s32) passed;
+            sFpsStart = gNumVblanks;
+            sFpsFrames = 0;
+        }
+        app_str(fbuf, &fn, "FPS:");
+        app_int(fbuf, &fn, sFps);
+        fbuf[fn] = 0;
+        pgfx_str(8, 186, fbuf);
     }
 
     if (gValAngleOn)                                       scr_line("ANG:",  sAngle,  HE_VAL_ANG);

@@ -29,6 +29,7 @@
 #include "../../../actors/common1.h"    /* Mario's loose cap */
 #include "ghost.h"                      /* fixed Expansion RAM layout */
 #include "pets.h"
+#include "cap_emblem.h"
 
 
 #define PET_POOL        0x804E4000      /* above the ghost browser list, to 0x80500000 */
@@ -93,6 +94,7 @@ static struct PetSlot {
     struct { u8 *col; u8 shade; } capLight[CAP_LIGHTS_MAX];
     s32 capLightCount;
     u32 capColor;
+    u32 *capLogo;                 /* the copied cap's texture command */
 } sSlots[2];
 
 /* the slot being loaded */
@@ -234,6 +236,10 @@ static u32 copy_dl(u32 addr) {
 
         if (op == (u8) G_DL) {
             w1 = copy_dl(w1);
+        } else if (op == (u8) G_SETTIMG && addr == (u32) mario_cap_seg3_dl_03022F48) {
+            /* the logo: Mario's (with his letter) instead of the loose cap's M */
+            w1 = cap_emblem_pet_texture();
+            sSlot->capLogo = &dst[i].words.w1;
         } else if (op == (u8) G_VTX) {
             w1 = copy_data(w1, w0 & 0xFFFF);
         } else if (op == (u8) G_SETTIMG) {
@@ -380,6 +386,7 @@ static void load_pet(struct PetSlot *slot, const struct PetDef *def) {
     sEnd = sNext + PET_SLOT_SIZE;
     slot->capLightCount = 0;
     slot->capColor = 0xFF0000;
+    slot->capLogo = NULL;
     slot->anim[0] = slot->anim[1] = slot->anim[2] = NULL;
 
     /* build the graph nodes from the geo layout, as a level script would */
@@ -499,6 +506,22 @@ void practice_pets_update(s32 handPet, s32 followPet, s32 cap) {
     show_cap(&sSlots[1], cap);
     update_cap_color(&sSlots[0]);
     update_cap_color(&sSlots[1]);
+    {
+        s32 i;
+
+        for (i = 0; i < 2; i++) {
+            u32 *logo = sSlots[i].capLogo;
+
+            if (sSlots[i].pet != 0 && logo != NULL) {
+                u32 want = cap_emblem_pet_texture();
+
+                if (*logo != want) {
+                    *logo = want;
+                    osWritebackDCache(logo, 4);
+                }
+            }
+        }
+    }
 }
 
 static struct PetSlot *slot_of(s32 pet) {

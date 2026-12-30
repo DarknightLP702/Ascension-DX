@@ -615,7 +615,7 @@ static void practice_hook_hands(struct GraphNode *first) {
 /* FOLLOWER (looks only): a creature that walks Mario's path a few steps behind,
    like the partner in the Pokemon games. It is a plain static object: no
    collision, no interaction. It does take one object slot while it is on. */
-extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
+extern s32 gPracticeFollower, gPracticeUkikiCap, gPracticeKeepCap;   /* practice_menu.c */
 
 #define FOLLOW_MARK   0x464F4C57
 #define FOLLOW_CRUMBS 64
@@ -640,6 +640,7 @@ static const struct {
 static struct Object *sFollowObj;
 static f32 sCrumb[FOLLOW_CRUMBS][3];
 static s32 sCrumbHead, sCrumbCount;
+static s32 sPlaced;     /* the follower has its start spot behind Mario */
 
 static s32 follower_alive(void) {
     return sFollowObj != NULL && sFollowObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
@@ -691,6 +692,17 @@ static void practice_follower_update(void) {
         return;
     }
 
+    /* a new level or area, or a cleared object pool: the old path means nothing */
+    {
+        static s16 sLevel, sArea;
+
+        if (!follower_alive() || gCurrLevelNum != sLevel || gCurrAreaIndex != sArea) {
+            sLevel = gCurrLevelNum;
+            sArea = gCurrAreaIndex;
+            sCrumbCount = 0;
+        }
+    }
+
     /* drop a crumb whenever Mario has moved; start over after a warp */
     dx = m->pos[0] - sCrumb[sCrumbHead][0];
     dy = m->pos[1] - sCrumb[sCrumbHead][1];
@@ -700,11 +712,28 @@ static void practice_follower_update(void) {
         sCrumbCount = 1;
         sCrumbHead = 0;
         vec3f_set(sCrumb[0], m->pos[0], m->pos[1], m->pos[2]);
+        sPlaced = FALSE;
     } else if (d > 8.0f * 8.0f) {
         sCrumbHead = (sCrumbHead + 1) % FOLLOW_CRUMBS;
         vec3f_set(sCrumb[sCrumbHead], m->pos[0], m->pos[1], m->pos[2]);
         if (sCrumbCount < FOLLOW_CRUMBS) sCrumbCount++;
         moving = TRUE;
+    }
+
+    /* The first time Mario is on the ground (he drops into most levels) the
+       follower starts behind him, not inside him */
+    if (!sPlaced && !(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
+        f32 bx = m->pos[0] - FOLLOW_GAP * sins(m->faceAngle[1]);
+        f32 bz = m->pos[2] - FOLLOW_GAP * coss(m->faceAngle[1]);
+        f32 by = find_floor(bx, m->pos[1] + 60.0f, bz, &ground);
+
+        sPlaced = TRUE;
+        if (ground != NULL && by > m->pos[1] - 100.0f) {
+            vec3f_set(sCrumb[0], bx, by, bz);
+            vec3f_set(sCrumb[1], m->pos[0], m->pos[1], m->pos[2]);
+            sCrumbHead = 1;
+            sCrumbCount = 2;
+        }
     }
 
     /* walk back along the path until the gap is used up */
@@ -734,6 +763,9 @@ static void practice_follower_update(void) {
         sFollowObj->oHealth = FOLLOW_MARK;
     }
     o = sFollowObj;
+    /* only objects of the current area are drawn: go along with Mario */
+    o->header.gfx.areaIndex = m->marioObj->header.gfx.areaIndex;
+    o->header.gfx.activeAreaIndex = m->marioObj->header.gfx.activeAreaIndex;
     if (sFollowers[i].beside) {
         /* off Mario's right shoulder, easing after him so turns look like flying */
         s16 yaw = m->faceAngle[1];
@@ -899,8 +931,8 @@ static void practice_dx_after_objects(void) {
         gPracticeUkikiCap);
     practice_follower_update();
     /* PET CAP: while a pet is around (held or following), it wears the cap and
-       Mario goes without (looks only) */
-    if (gPracticeUkikiCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
+       Mario goes without unless KEEP CAP is on (looks only) */
+    if (gPracticeUkikiCap && !gPracticeKeepCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
         && (follower_alive()
             || (practice_hold_index() >= 0 && sHoldModels[practice_hold_index()].pet >= 0))) {
         m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;

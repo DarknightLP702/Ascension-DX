@@ -2,6 +2,14 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.2
+
+- Fixed: the following pet could vanish after entering a sub-area, or start a level from its old path or inside Mario
+- **HUD > FPS** shows the frames drawn per second
+- New menu **CUSTOMIZE > PETS AND ITEMS** (was PETS, now below MARIO) with HOLD ITEM, PET ON MARIO, FOLLOW PET and PET CAP
+- The pet cap shows your cap letter; **PET LETTER** gives the pets their own
+- **MARIO CAP TOO**: Mario keeps his cap while the pet wears one
+
 ## v1.2.1
 
 - **GHOSTS > ONLINE** is hidden: there is no server behind it at the moment
