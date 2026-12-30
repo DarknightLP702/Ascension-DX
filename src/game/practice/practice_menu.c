@@ -155,6 +155,7 @@ static s32 menu_rows_vis(void) {
 #define PAGE_EMBLEM       24   /* CUSTOMIZE > MARIO > ALPHA (cap letter) */
 #define PAGE_MISC_TIMER   25   /* TIMER > MISC TIMER (per-action event flash) */
 #define PAGE_GHOST_MISCT  26   /* GHOSTS > GHOST HUD > GMISCT (ghost events) */
+#define PAGE_PETS         28   /* CUSTOMIZE > PETS */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -371,7 +372,9 @@ static const SubItem sHudItems[] = {
 #endif
 
 /* MARIO page extras (saved in practice_settings.c). */
-s32 gPracticeCapInHand = 0;   /* carry the cap instead of wearing it (looks only) */
+s32 gPracticeHoldItem = 0;    /* what Mario carries (looks only), see sHoldLabels */
+s32 gPracticeFollower = 0;    /* who walks behind Mario (looks only) */
+s32 gPracticeUkikiCap = 0;    /* a held or following pet wears the cap */
 s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
 
 /* Switching it off takes the jump away again right away. */
@@ -390,9 +393,11 @@ static const char *const sMarioPresetLabels[] = {
     "CUSTOM", "LUIGI", "WARIO", "WALUIGI", "BLACK", "WHITE",
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
+static const char *const sHoldLabels[] = { "OFF", "CAP", "2 CAPS", "STAR", "1UP", "KEY", "RED COIN",
+                                         "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "CAP IN HAND", STYPE_TOGGLE, &gPracticeCapInHand, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 14, sHoldLabels, NULL, NULL, 0 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
@@ -478,6 +483,7 @@ static const SubItem sMenuCfgItems[] = {
 static const SubItem sMiscItems[] = {
 #if PRACTICE_ENABLE_MARIO_COLORS
     /* the former CUSTOMIZE > MARIO COLORS page, renamed to MARIO */
+    { "PETS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 },
     { "MARIO", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,   0 },
 #endif
     { "STARS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL, 0 },
@@ -549,6 +555,14 @@ static const SubItem sEmblemItems[] = {
 #endif
 
 /* COLORS submenu removed — MARIO/STARS/COINS/HUD now live directly here. */
+static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
+static const char *const sPetCapLabels[] = { "OFF", "HEAD", "BACK" };
+static const SubItem sPetItems[] = {
+    { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 8, sFollowLabels, NULL, NULL, 0 },
+    { "PET CAP",   STYPE_CYCLE,  &gPracticeUkikiCap, 0,0, 3, sPetCapLabels, NULL, NULL, 0 },
+};
+#define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
+
 static const SubItem sCustomizeItems[] = {
     { "MUSIC",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MUSIC,     0 },
     { "MENU",   STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MENUCFG,   0 },
@@ -560,6 +574,7 @@ static const SubItem sCustomizeItems[] = {
    ,{ "STARS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL,   0 }
    ,{ "COINS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_COINS,     0 }
 #endif
+   ,{ "PETS",   STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,      0 }
 };
 #define N_CUSTOMIZE_ITEMS (s32)(sizeof(sCustomizeItems)/sizeof(sCustomizeItems[0]))
 
@@ -1272,6 +1287,7 @@ static void current_list(const SubItem **items, s32 *count) {
     if (sPage == PAGE_CUST_HUD)  { *items = sCustHudItems;  *count = N_CUSTHUD_ITEMS;  return; }
     if (sPage == PAGE_ID_COLOR)  { *items = sIdColorItems;  *count = N_IDCOLOR_ITEMS;  return; }
     if (sPage == PAGE_MARIO)   { *items = sMarioItems;   *count = N_MARIO_ITEMS;   return; }
+    if (sPage == PAGE_PETS)    { *items = sPetItems;     *count = N_PET_ITEMS;     return; }
     if (sPage == PAGE_MUSIC)   { *items = sMusicItems;   *count = N_MUSIC_ITEMS;   return; }
     if (sPage == PAGE_MENUCFG) { *items = sMenuCfgItems; *count = N_MENUCFG_ITEMS; return; }
 #if PRACTICE_ENABLE_MISC_COLORS
@@ -1948,11 +1964,11 @@ typedef struct {
     u32 id;          /* ONLINE: DB ghost id (for download) */
 } GBrowse;
 /* The browse arrays (sGB[] + sGBview[]) live in the free Expansion-RAM gap between the
-   race-record buffers (end 0x804D6000) and GHOST_GROUP0_COPY (0x80500000) — neither is
+   race-record buffers (end 0x804DE000) and GHOST_GROUP0_COPY (0x80500000) — neither is
    live while the menu browser is open, so this 168 KB gap is ours. Holding them here
    (not in the practice .noload BSS) keeps that segment clear of the fixed race buffers
-   at 0x80460000 AND lets the list grow past the old 64 cap. sGB = 512*40 = 20 KB,
-   sGBview = 512*4 = 2 KB -> ends 0x804DB800, well under 0x80500000. */
+   at GHOST_RACEREC_BASE AND lets the list grow past the old 64 cap. sGB = 512*40 = 20 KB,
+   sGBview = 512*4 = 2 KB -> ends 0x804E3800, well under 0x80500000. */
 #define sGB     ((GBrowse *) GHOST_BROWSE_BASE)
 #define sGBview ((s32 *) (GHOST_BROWSE_BASE + GHOST_BROWSE_MAX * sizeof(GBrowse)))
 static s32 sGBn = 0;
@@ -3041,7 +3057,7 @@ void practice_menu_update(void) {
             return;
         }
 #endif
-        if (sPage == PAGE_MARIO
+        if (sPage == PAGE_MARIO || sPage == PAGE_PETS
             || sPage == PAGE_MUSIC || sPage == PAGE_MENUCFG
             || sPage == PAGE_VALUES_CUSTOM || sPage == PAGE_HUD_EDIT
             || sPage == PAGE_DEFINE
@@ -3309,6 +3325,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_ID_COLOR)         headStr = "INPUT DISPLAY";
     else if (sPage == PAGE_MUTE_SOUNDS)      headStr = "MUTE SOUNDS";
     else if (sPage == PAGE_MISC)             headStr = "COLORS";
+    else if (sPage == PAGE_PETS)             headStr = "PETS";
     else if (sPage == PAGE_STARCOL)          headStr = "STAR COLORS";
     else if (sPage == PAGE_COINS)            headStr = "COIN COLORS";
     else if (sPage == PAGE_COIN_Y)           headStr = "YELLOW COIN";

@@ -184,24 +184,24 @@ typedef struct {
    segment ends ~0x8044a530; GHOST_GROUP0_COPY sits at 0x80500000), so the OPPONENT's
    working copy in gGhostXform/gGhostAreaEvt/gGhostSndEvt — which the race puppet reads
    from each frame — stays completely untouched (the HW-verified race read path is
-   unchanged). Layout (base 0x80450000): xform 384K, input 64K, area 8K, snd 16K =
-   472 KB, ending 0x804D6000 < GHOST_GROUP0_COPY 0x80500000. Your run's startstate is
+   unchanged). Layout (base GHOST_RACEREC_BASE): xform 384K, input 64K, area 8K, snd 16K =
+   472 KB, ending 0x804DE000 < GHOST_GROUP0_COPY 0x80500000. Your run's startstate is
    the loaded one you spawned from (ghost_startstate_ptr), so no 2nd startstate copy.
-   Base 0x80460000 sits clear above the practice .noload end (~0x8044c3d0 — verify in
+   The base sits clear above the practice .noload end (~0x8044c3d0 — verify in
    sm64.us.map; ~78 KB margin) and below GHOST_GROUP0_COPY. */
-#define GHOST_RACEREC_BASE  0x80460000
+#define GHOST_RACEREC_BASE  0x80468000  /* sm64.ld asserts the practice segment ends below */
 #define gGhostXform2   ((GhostXform *)  (GHOST_RACEREC_BASE + 0x000000)) /* 384K 16384*24 */
 #define gGhostInput2   ((GhostInput *)  (GHOST_RACEREC_BASE + 0x060000)) /*  64K 16384*4 */
 #define gGhostAreaEvt2 ((GhostAreaEvt *)(GHOST_RACEREC_BASE + 0x070000)) /*   8K */
 #define gGhostSndEvt2  ((GhostSndEvt *) (GHOST_RACEREC_BASE + 0x072000)) /*  16K -> 0x76000 */
 
 /* Online ghost-BROWSER arrays (sGB[]/sGBview[] in practice_menu.c). The race-record
-   buffers above end at 0x804D6000; GHOST_GROUP0_COPY begins at 0x80500000. That 168 KB
+   buffers above end at 0x804DE000; GHOST_GROUP0_COPY begins at 0x80500000. That 168 KB
    gap is free whenever the menu browser is open (no race running), so the parsed browse
    list lives here instead of the practice .noload BSS — which keeps that segment from
-   growing up into the fixed race buffers at 0x80460000, and lets the online list hold
+   growing up into the fixed race buffers at GHOST_RACEREC_BASE, and lets the online list hold
    far more than the old 64. Usage: 512*sizeof(GBrowse) (~20K) + 512*4 (~2K). */
-#define GHOST_BROWSE_BASE   0x804D6000
+#define GHOST_BROWSE_BASE   0x804DE000
 
 /* 2nd-Mario animation DMA target: the race puppet's own anim buffer, so
    set_mario_animation's shared gMarioAnimsBuf is never clobbered by the ghost. */
@@ -316,6 +316,7 @@ void ghost_race_start(u32 frameCount, s32 evtCount, s32 starRun); /* seed puppet
 void ghost_race_advance(void);   /* +1 ghost-frame (clamped at last pose) */
 void ghost_race_stop(void);      /* end the race (level reset / abort) */
 s32  ghost_race_active(void);    /* 1 while a race puppet is live */
+void ghost_render_forget_tint_copy(void);
 s32  ghost_replay_active(void);  /* 1 while a replay (re-sim) is live */
 void ghost_race_set_restart_fx(s32 white); /* arm L-reset re-race/replay music restart + spawn fade */
 u32  ghost_race_idx(void);       /* puppet's current stream index */

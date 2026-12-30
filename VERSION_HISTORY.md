@@ -2,6 +2,45 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.0 – Pets Update
+
+Played during development with the JP emulator patch in Project64 1.6; the US console patch was tried in an emulator. Nothing in this
+version has been tested on a real N64.
+
+- **CAP IN HAND** is now **HOLD ITEM**: cap, 2 caps, star, 1UP, key, red coin,
+  penguin, Ukiki, MIPS, Boo, mole, bat or owl, looks only. A really carried object
+  (Bob-omb, box) stays visible; 1UP and red coin stay on the camera's side
+- As a hold item the small penguin, Ukiki, MIPS and owl sit on Mario's shoulder and
+  the mole on his head; the key is gripped like the cap
+- New page **CUSTOMIZE > PETS** with FOLLOWER and PET CAP
+- New setting **FOLLOWER**: a penguin, Ukiki, MIPS, Boo, mole, bat or owl follows
+  Mario's path (Boo floats, the mole hops, the bat flies beside him)
+- The following penguin slides on its belly on B, in the air and on slides
+- The held Power Star spins and wobbles
+- While Mario flies, Ukiki, MIPS and the mole ride on Mario's back; in water MIPS
+  and the mole do, Ukiki paddles along lying flat and the penguin swims behind
+- Followers flip along when Mario backflips or side flips
+- Followers stay on top of the ground on slopes and ledges; MIPS and the sliding
+  penguin lean with the slope
+- Pet hotkeys on controller port 2: A switches to the next follower, B switches the
+  pet cap (off, head, back). On an emulator, bind any two keys, for example N and M.
+  With LOAD METHOD on 4x C, D-pad Up and Z + Up do the same on controller 1
+- **Run mode**: hold Z when pressing Start on the title screen. No menu, savestates,
+  L reset or stage cheats until the game is reset; the pet and item hotkeys still work
+- Item hotkeys: controller port 2 Z (next) and R (previous); in run mode also D-pad
+  Right and Left
+- New setting **PET CAP**: the held or following pet wears Mario's cap on its
+  head or strapped to its back, in your cap colour; Mario goes without it
+- Pets appear in every level: only the chosen models are loaded from your own
+  ROM into Expansion RAM, the patch contains no extra game assets. Loading waits
+  while a ghost race or replay runs
+- Pets and items cost little time: 0.02 to 0.06 ms of game logic per frame, plus up to 1.7 ms for drawing
+  the most detailed ones (measured in an emulator). Choosing a pet can drop a frame or two while it loads
+- Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
+  position (HOLP) did not update
+- Spawn displacement: also cleared on ghost race/replay restarts and menu warps
+  (not tested in Rainbow Ride yet)
+
 ## v1.1.0 – Ghost and Comfort Update
 
 The first release of Ascension DX. Played with the JP emulator patch in Project64 1.6. The US and the console patches

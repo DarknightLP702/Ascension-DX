@@ -1,6 +1,6 @@
 ![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
-# Ascension DX v1.1.0
+# Ascension DX v1.2.0
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
 [Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
@@ -11,6 +11,7 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 - **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios.
 - **Ghosts:** record, replay and race them, stored on SD (console) or on your PC (emulator).
 - **Online mode:** upload, browse and race ghosts from the community database.
+- **Pets:** seven creatures from the game follow you through every level.
 - **Customize:** HUD, fonts, Mario colours and cap letter, presets that stay saved.
 - **JP and US**, for console and emulator.
 
@@ -25,8 +26,45 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 </tr>
 </table>
 
+## Pets
+![Ukiki, MIPS, Boo and the bat following Mario](docs/images/pets.jpg)
+
+Pick one under CUSTOMIZE > PETS > **FOLLOWER**. They are for looks only and work in every level.
+
+| Pet | On foot | Mario flies | Mario swims | As HOLD ITEM |
+|---|---|---|---|---|
+| Penguin | walks, slides on its belly on **B**, in the air and on slides | trails behind on its belly | swims behind | on the shoulder |
+| Ukiki | walks | clings to Mario's back | paddles along | on the shoulder |
+| MIPS | hops | clings to Mario's back | clings to Mario's back | on the shoulder |
+| Boo | floats | floats | floats | in the hand |
+| Mole | hops | clings to Mario's back | clings to Mario's back | on the head |
+| Bat | flies beside Mario | flies | flies | in the hand |
+| Owl | flies | flies | flies | on the shoulder |
+
+**PET CAP** puts Mario's cap on the pet's head or back, in your cap colour.
+
+### Hotkeys
+Change pets and items without opening the menu:
+
+| | Controller 2 | Controller 1 |
+|---|---|---|
+| Next pet | A | D-pad Up * |
+| Pet cap: off, head, back | B | Z + D-pad Up * |
+| Next / previous item | Z / R | D-pad Right / Left, in run mode only |
+
+\* In run mode, with savestates off, or with RESET > LOAD METHOD on 4x C.
+
+In Project64 you can put controller 2 on the keyboard: Options > Configure Controller Plugin > Controller 2, tick
+"plugged in", then for example A = N, B = M, Z = J, R = K. Load the ROM again afterwards.
+
+### Run mode
+Hold **Z** and press **Start** on the title screen. The menu, savestates, L-reset, ghosts and stage options stay off
+until you restart the game; pets and items still work. It is still a practice ROM, so not for leaderboard runs.
+
 ## New in DX
-- **CAP IN HAND** and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **HOLD ITEM** (cap, 2 caps, star, 1UP, key, red coin, penguin, Ukiki, MIPS, Boo, mole, bat or owl in Mario's hand, looks only) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **Run mode** (hold Z + Start on the title screen): practice features off, pets and items by hotkey
+- [**Pets**](#pets) in every level (CUSTOMIZE > PETS): a follower that can wear Mario's cap, loaded from your own ROM
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
 - **PRESETS > CUSTOM** and your own Mario colours stay saved

@@ -29,11 +29,14 @@
 #include "../../../include/dialog_ids.h"
 #include "../../../include/seq_ids.h"
 #include "../../../include/model_ids.h"
+#include "../../../include/behavior_data.h"      /* bhvStaticObject */
 #include "../../../include/object_fields.h"
 #include "../../audio/external.h"
 #include "../level_update.h"
 #include "../game_init.h"
 #include "../area.h"
+#include "pets.h"
+#include "../../engine/surface_collision.h"   /* find_floor */
 #include "level_reset.h"   /* entry-cam apply */
 #include "../camera.h"
 #include "../sound_init.h"
@@ -46,7 +49,10 @@
 #include "../object_list_processor.h"
 #include "../spawn_object.h"                    /* init_free_object_list, clear_object_lists */
 #include "../../engine/surface_load.h"          /* clear_dynamic_surfaces */
+#include "../../engine/math_util.h"             /* vec3f_set, vec3s_set */
 #include "../../engine/graph_node.h"            /* geo_reset_object_node */
+#include "../rendering_graph_node.h"          /* gCurGraphNodeObject */
+#include "../mario_misc.h"                     /* geo_mario_head_rotation */
 #include "../../../include/object_constants.h"  /* ACTIVE_FLAG_DEACTIVATED */
 #include "practice_main.h"
 #include "savestates.h"   /* cam_snapshot_apply + gCustomCam (CUSTOM warp camera) */
@@ -208,6 +214,9 @@ s32 practice_level_transition_active(void) {
  * from scratch (clear_objects, enemy/coin reinit, etc.).
  */
 void practice_full_level_reset_to(s16 level, s16 area, s16 warpNode, s16 arg) {
+    extern s32 gPracticeClearPlatform;
+
+    gPracticeClearPlatform = 1;   /* every practice reload, see below */
     sWarpDest.type     = WARP_TYPE_CHANGE_LEVEL;
     sWarpDest.levelNum = level;
     sWarpDest.areaIdx  = area;
@@ -259,6 +268,10 @@ void practice_fast_area_reset_to(s16 area, s16 warpNode, s16 arg, s16 whiteFade)
        aborted the queued warp) is wiped by the next fast warp, and ghost RACE/REPLAY
        restarts — which call here but never set the flag — can never run the pool clear. */
     gPracticeInstantFullReset = 0;
+    {
+        extern s32 gPracticeClearPlatform;
+        gPracticeClearPlatform = 1;   /* ghost restarts and menu warps too */
+    }
     sWarpDest.type     = WARP_TYPE_CHANGE_AREA;
     sWarpDest.levelNum = gCurrLevelNum;
     sWarpDest.areaIdx  = area;
@@ -365,7 +378,7 @@ s32 practice_race_shadow_off(void) {
 
 /* DX settings (CUSTOMIZE > MARIO). Done from the practice segment because the
    vanilla game code has to stay byte-identical. */
-extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
+extern s32 gPracticeHoldItem, gPracticeStarJump;   /* practice_menu.c */
 
 static void practice_dx_before_objects(void) {
     if (gPracticeStarJump) {
@@ -373,14 +386,551 @@ static void practice_dx_before_objects(void) {
     }
 }
 
-/* CAP IN HAND is looks only: Mario's cap flags stay as they are, so damage, wing
-   cap flight and cap-stealing enemies behave as usual. */
+/* HOLD ITEM is looks only. 1 = the cap, 2 = the cap in hand and one on the head (Mario's cap flags stay as they are, so
+   damage, wing cap flight and cap-stealing enemies behave as usual), 3.. = a
+   model that every level has loaded. A real held object always wins: the game
+   only draws it, and only updates its throw position (HOLP), with the normal
+   hand. */
+Gfx *geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx);
+
+static struct Object sHoldDummy;   /* only the fields the renderer reads */
+
+/* where a decoration goes: in the right hand, on Mario's right shoulder or on
+   top of his head */
+enum { SEAT_HAND, SEAT_SHOULDER, SEAT_HEAD };
+/* how the hand carries it: open palm, closed fist */
+enum { GRIP_OPEN, GRIP_FIST };
+
+/* model (or pet), seat, grip, billboard (a flat sprite, kept on the camera's side
+   of Mario), scale, offset from the hand or the head joint (quarter units:
+   sideways, up, forward) */
+static const struct {
+    s16 model;
+    s8 pet;
+    u8 seat, grip, billboard;
+    f32 scale;
+    s16 x, y, z;
+} sHoldModels[] = {
+    { MODEL_STAR,       -1,          SEAT_HAND,     GRIP_OPEN, 0, 0.35f, -130,  40,  90 },
+    { MODEL_1UP,        -1,          SEAT_HAND,     GRIP_FIST, 1, 0.70f,    0,   0,   0 },
+    { MODEL_BOWSER_KEY, -1,          SEAT_HAND,     GRIP_FIST, 0, 0.16f,  -40,  40,  30 },
+    { MODEL_RED_COIN,   -1,          SEAT_HAND,     GRIP_FIST, 1, 0.70f,    0,   0,   0 },
+    { MODEL_NONE,       PET_PENGUIN, SEAT_SHOULDER, GRIP_FIST, 0, 0.40f, -145, -55,  -5 },
+    { MODEL_NONE,       PET_UKIKI,   SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -145, -55,  -5 },
+    { MODEL_NONE,       PET_MIPS,    SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -145, -55,  -5 },
+    { MODEL_NONE,       PET_BOO,     SEAT_HAND,     GRIP_OPEN, 0, 0.22f, -140,  60, 110 },
+    { MODEL_NONE,       PET_MOLE,    SEAT_HEAD,     GRIP_FIST, 0, 0.55f,    0, 265,   0 },
+    { MODEL_NONE,       PET_BAT,     SEAT_HAND,     GRIP_OPEN, 0, 0.40f, -130,  40, 100 },
+    { MODEL_NONE,       PET_OWL,     SEAT_SHOULDER, GRIP_FIST, 0, 0.30f, -145, -55,  -5 },
+};
+
+/* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
+   the model is not there */
+static s32 practice_hold_index(void) {
+    s32 i = gPracticeHoldItem - 3;
+
+    if (i < 0 || i >= (s32) ARRAY_COUNT(sHoldModels)) {
+        return -1;
+    }
+    /* a real object needs the hand; a rider on shoulder or head can stay */
+    if (sHoldModels[i].seat == SEAT_HAND && gMarioStates[0].heldObj != NULL) {
+        return -1;
+    }
+    if (sHoldModels[i].pet >= 0 && practice_pet_node(sHoldModels[i].pet) == NULL) {
+        return -1;
+    }
+    return i;
+}
+
+/* stands in for the hand's held-object node function */
+extern s32 gPracticeUkikiCap;
+
+/* put around the model of the one decoration that is being drawn: the key lies
+   flat along +x and is turned shaft down, flat side out; the star spins */
+static struct GraphNodeRotation sHoldTurn;
+
+/* A model starts with its shadow node. Whatever Mario carries goes without one:
+   Mario's own is right there, and each costs a floor lookup and a blended quad. */
+static struct GraphNode *practice_skip_shadow(struct GraphNode *node) {
+    struct GraphNode *n = node;
+
+    if (n != NULL && n->type == GRAPH_NODE_TYPE_START && n->children != NULL
+        && n->children->next == n->children) {
+        n = n->children;
+    }
+    return n != NULL && n->type == GRAPH_NODE_TYPE_SHADOW && n->children != NULL
+           ? n->children : node;
+}
+
+/* point the dummy object at decoration i */
+static void practice_fill_dummy(s32 i) {
+    struct GraphNodeObject *gfx = &sHoldDummy.header.gfx;
+    s32 pet = sHoldModels[i].pet;
+
+    gfx->node.flags = GRAPH_RENDER_ACTIVE;
+    if (pet >= 0) {
+        gfx->sharedChild = practice_skip_shadow(practice_pet_node(pet));
+        gfx->node.flags |= GRAPH_RENDER_HAS_ANIMATION;
+        practice_pet_animate(gfx, pet, PET_STAND);
+    } else {
+        gfx->sharedChild = practice_skip_shadow(gLoadedGraphNodes[sHoldModels[i].model]);
+        gfx->animInfo.curAnim = NULL;
+        if ((sHoldModels[i].model == MODEL_BOWSER_KEY
+             || sHoldModels[i].model == MODEL_STAR) && gfx->sharedChild != NULL) {
+            Vec3s turn;
+
+            if (sHoldModels[i].model == MODEL_STAR) {
+                /* whirls fast and wobbles */
+                vec3s_set(turn, (s16) (0x1400 * sins((u16) (gGlobalTimer * 0x0D00))),
+                          (s16) (gGlobalTimer * 0x1C00),
+                          (s16) (0x1400 * coss((u16) (gGlobalTimer * 0x0900))));
+            } else {
+                vec3s_set(turn, 0, 0x4000, -0x4000);
+            }
+            init_graph_node_rotation(NULL, &sHoldTurn, LAYER_OPAQUE, NULL, turn);
+            /* only borrow the model as a child: its own links stay untouched */
+            sHoldTurn.node.children = gfx->sharedChild;
+            gfx->sharedChild = &sHoldTurn.node;
+        }
+    }
+    vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale, sHoldModels[i].scale);
+    sHoldDummy.oOpacity = 255;
+    sHoldDummy.oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && pet == PET_UKIKI)
+                            ? UKIKI_ANIM_STATE_CAP_ON : 0;
+}
+
+static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx) {
+    struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
+    s32 i = practice_hold_index();
+
+    if (i >= 0 && sHoldModels[i].seat == SEAT_HAND) {
+        /* never call the game's function here: in the HELD_OBJ pass it would
+           overwrite the HOLP with the position of the decoration */
+        if (callContext == GEO_CONTEXT_RENDER) {
+            practice_fill_dummy(i);
+            if (sHoldModels[i].billboard) {
+                /* around Mario's middle, a step towards the camera */
+                struct MarioState *m = &gMarioStates[0];
+                s16 a = atan2s(gLakituState.pos[2] - m->pos[2], gLakituState.pos[0] - m->pos[0])
+                        - m->marioObj->header.gfx.angle[1];
+                vec3s_set(node->translation, 160 + (s16)(sins(a) * 240.0f), 0,
+                          (s16)(coss(a) * 240.0f));
+            } else {
+                vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
+            }
+            node->objNode = &sHoldDummy;
+        }
+        return NULL;
+    }
+    return geo_switch_mario_hand_grab_pos(callContext, b, mtx);
+}
+
+/* Riders hang from Mario's head joint as extra held-object nodes: the renderer
+   then draws them at the joint, upright, with their own animation. One node per
+   head in Mario's graph (detail levels and cap variants). */
+#define RIDER_NODES 24      /* two per head: decoration and flying follower */
+/* the follower that sits on Mario's back while Mario flies, or NULL */
+static struct Object *sBackRider;
+static s32 follower_alive(void);
+static struct GraphNodeRotation sBackTurn;   /* leans it onto Mario's back */
+static struct GraphNodeHeldObject sRiders[RIDER_NODES];
+static s32 sRiderCount;
+
+static Gfx *practice_rider_pos(s32 callContext, struct GraphNode *b, UNUSED Mat4 *mtx) {
+    struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
+
+    if (callContext == GEO_CONTEXT_RENDER && node->playerIndex != 0) {
+        node->objNode = gCurGraphNodeObject == &gMarioObject->header.gfx
+                        && sBackRider != NULL && follower_alive() ? sBackRider : NULL;
+        /* from the head joint, along Mario's own axes: back and up */
+        vec3s_set(node->translation, 0, 10, -250);
+    } else if (callContext == GEO_CONTEXT_RENDER) {
+        s32 i = practice_hold_index();
+
+        node->objNode = NULL;
+        if (i >= 0 && sHoldModels[i].seat != SEAT_HAND && gMarioObject != NULL
+            && gCurGraphNodeObject == &gMarioObject->header.gfx) {
+            practice_fill_dummy(i);
+            vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
+            node->objNode = &sHoldDummy;
+        }
+    }
+    return NULL;
+}
+
+static void practice_seat_rider(struct GraphNode *joint) {
+    struct GraphNode *child = joint->children;
+    struct GraphNodeHeldObject *rider;
+    Vec3s zero;
+    s32 k;
+
+    if (child != NULL) {
+        do {
+            if (child->type == GRAPH_NODE_TYPE_HELD_OBJ
+                && (void *) ((struct GraphNodeHeldObject *) child)->fnNode.func
+                       == (void *) practice_rider_pos) {
+                sRiderCount += 2;
+                return;                 /* already there */
+            }
+            child = child->next;
+        } while (child != joint->children);
+    }
+    if (sRiderCount + 2 > RIDER_NODES) return;
+    vec3s_set(zero, 0, 0, 0);
+    for (k = 0; k < 2; k++) {
+        rider = &sRiders[sRiderCount++];
+        init_graph_node_held_object(NULL, rider, NULL, zero, (GraphNodeFunc) practice_rider_pos, k);
+        geo_add_child(joint, &rider->fnNode.node);
+    }
+}
+
+/* Mario's graph is rebuilt on every level load, and walking it takes 1.7 ms. So
+   remember one hooked hand: a rebuilt graph has the game's function there again. */
+static struct GraphNode *sHookRoot;
+static struct GraphNodeHeldObject *sHookHand;
+
+static void practice_hook_hands(struct GraphNode *first) {
+    struct GraphNode *n = first;
+
+    if (first == NULL) return;
+    do {
+        if (n->type == GRAPH_NODE_TYPE_GENERATED_LIST
+            && (void *) ((struct GraphNodeGenerated *) n)->fnNode.func
+                   == (void *) geo_mario_head_rotation
+            && n->next->type == GRAPH_NODE_TYPE_ROTATION) {
+            practice_seat_rider(n->next);      /* the joint right after it */
+        }
+        if (n->type == GRAPH_NODE_TYPE_HELD_OBJ) {
+            struct GraphNodeHeldObject *held = (struct GraphNodeHeldObject *) n;
+            if ((void *) held->fnNode.func == (void *) geo_switch_mario_hand_grab_pos) {
+                held->fnNode.func = (GraphNodeFunc) practice_hand_grab_pos;
+                sHookHand = held;
+            }
+        }
+        practice_hook_hands(n->children);
+        n = n->next;
+    } while (n != first);
+}
+
+/* FOLLOWER (looks only): a creature that walks Mario's path a few steps behind,
+   like the partner in the Pokemon games. It is a plain static object: no
+   collision, no interaction. It does take one object slot while it is on. */
+extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
+
+#define FOLLOW_MARK   0x464F4C57
+#define FOLLOW_CRUMBS 64
+#define FOLLOW_GAP    220.0f
+
+/* by gPracticeFollower - 1 */
+static const struct {
+    u8 pet;
+    f32 scale;
+    f32 hover;
+    u8 beside;      /* flies next to Mario instead of following his path */
+} sFollowers[] = {
+    { PET_PENGUIN, 1.0f,   0.0f, 0 },
+    { PET_UKIKI,   1.0f,   0.0f, 0 },
+    { PET_MIPS,    1.0f,   0.0f, 0 },
+    { PET_BOO,     0.45f, 70.0f, 0 },
+    { PET_MOLE,    1.5f,   0.0f, 0 },
+    { PET_BAT,     0.8f, 110.0f, 1 },
+    { PET_OWL,     0.55f, 90.0f, 0 },
+};
+
+static struct Object *sFollowObj;
+static f32 sCrumb[FOLLOW_CRUMBS][3];
+static s32 sCrumbHead, sCrumbCount;
+
+static s32 follower_alive(void) {
+    return sFollowObj != NULL && sFollowObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
+           && sFollowObj->behavior == segmented_to_virtual(bhvStaticObject)
+           && sFollowObj->oHealth == FOLLOW_MARK;
+}
+
+/* A savestate or ghost start state holds a copy of the object pool, so it can
+   bring back a follower whose model and animation are not loaded (any more).
+   Drop every follower after a restore; the next frame spawns a fresh one. */
+void practice_drop_followers(void) {
+    s32 i;
+
+    for (i = 0; i < OBJECT_POOL_CAPACITY; i++) {
+        struct Object *o = &gObjectPool[i];
+
+        if (o->activeFlags != ACTIVE_FLAG_DEACTIVATED && o->oHealth == FOLLOW_MARK) {
+            o->header.gfx.sharedChild = NULL;
+            o->header.gfx.animInfo.curAnim = NULL;
+            obj_mark_for_deletion(o);
+        }
+    }
+    sFollowObj = NULL;
+    sBackRider = NULL;
+    sCrumbCount = 0;
+}
+
+static void practice_follower_update(void) {
+    struct MarioState *m = gMarioState;
+    s32 i = gPracticeFollower - 1;
+    s32 k, moving = FALSE;
+    f32 left = FOLLOW_GAP;
+    f32 pos[3], prev[3], dx, dy, dz, d;
+    struct Object *o;
+    struct Surface *ground;
+    f32 floorY;
+    s32 move;
+    s16 roll;
+    s16 pitch;
+
+    sBackRider = NULL;
+    if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
+        || practice_pet_node(sFollowers[i].pet) == NULL) {
+        if (follower_alive()) {
+            obj_mark_for_deletion(sFollowObj);
+        }
+        sFollowObj = NULL;
+        sCrumbCount = 0;
+        return;
+    }
+
+    /* drop a crumb whenever Mario has moved; start over after a warp */
+    dx = m->pos[0] - sCrumb[sCrumbHead][0];
+    dy = m->pos[1] - sCrumb[sCrumbHead][1];
+    dz = m->pos[2] - sCrumb[sCrumbHead][2];
+    d = dx * dx + dy * dy + dz * dz;
+    if (sCrumbCount == 0 || d > 600.0f * 600.0f) {
+        sCrumbCount = 1;
+        sCrumbHead = 0;
+        vec3f_set(sCrumb[0], m->pos[0], m->pos[1], m->pos[2]);
+    } else if (d > 8.0f * 8.0f) {
+        sCrumbHead = (sCrumbHead + 1) % FOLLOW_CRUMBS;
+        vec3f_set(sCrumb[sCrumbHead], m->pos[0], m->pos[1], m->pos[2]);
+        if (sCrumbCount < FOLLOW_CRUMBS) sCrumbCount++;
+        moving = TRUE;
+    }
+
+    /* walk back along the path until the gap is used up */
+    vec3f_set(prev, m->pos[0], m->pos[1], m->pos[2]);
+    vec3f_set(pos, prev[0], prev[1], prev[2]);
+    for (k = 0; k < sCrumbCount; k++) {
+        f32 *c = sCrumb[(sCrumbHead + FOLLOW_CRUMBS - k) % FOLLOW_CRUMBS];
+        dx = c[0] - prev[0];
+        dy = c[1] - prev[1];
+        dz = c[2] - prev[2];
+        d = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (d >= left && d > 0.0f) {
+            vec3f_set(pos, prev[0] + dx * left / d, prev[1] + dy * left / d,
+                      prev[2] + dz * left / d);
+            left = 0.0f;
+            break;
+        }
+        left -= d;
+        vec3f_set(prev, c[0], c[1], c[2]);
+        vec3f_set(pos, c[0], c[1], c[2]);
+    }
+
+    if (!follower_alive()) {
+        if (gFreeObjectList.next == NULL) return;   /* full pool: spawn_object could hang */
+        sFollowObj = spawn_object(m->marioObj, MODEL_NONE, bhvStaticObject);
+        if (sFollowObj == NULL) return;
+        sFollowObj->oHealth = FOLLOW_MARK;
+    }
+    o = sFollowObj;
+    if (sFollowers[i].beside) {
+        /* off Mario's right shoulder, easing after him so turns look like flying */
+        s16 yaw = m->faceAngle[1];
+        f32 tx = m->pos[0] - 130.0f * coss(yaw);
+        f32 tz = m->pos[2] + 130.0f * sins(yaw);
+        f32 ex = tx - o->oPosX, ey = m->pos[1] - o->oHomeY, ez = tz - o->oPosZ;
+
+        if (ex * ex + ey * ey + ez * ez > 600.0f * 600.0f) {   /* spawn or warp */
+            o->oPosX = tx;
+            o->oHomeY = m->pos[1];
+            o->oPosZ = tz;
+            ex = ey = ez = 0.0f;
+        }
+        pos[0] = o->oPosX + ex * 0.25f;
+        pos[1] = o->oHomeY = o->oHomeY + ey * 0.25f;
+        pos[2] = o->oPosZ + ez * 0.25f;
+    }
+    /* the only floor lookup of the frame: they are what costs time here */
+    floorY = find_floor(pos[0], pos[1] + 60.0f, pos[2], &ground);
+    /* Mario stands still: a walker left up in the air drops to the ground
+       instead of hanging there */
+    if (!moving && !sFollowers[i].beside && sFollowers[i].hover == 0.0f
+        && !(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
+        if (ground != NULL && pos[1] > floorY) {
+            pos[1] = o->oPosY - 25.0f > floorY ? o->oPosY - 25.0f : floorY;
+        }
+    }
+    o->oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && sFollowers[i].pet == PET_UKIKI)
+                    ? UKIKI_ANIM_STATE_CAP_ON : 0;
+    o->oOpacity = 255;
+    o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);
+    move = moving ? PET_WALK : PET_STAND;
+    {
+        static s16 sSlide;      /* frames the penguin stays on its belly */
+
+        if (sFollowers[i].pet == PET_PENGUIN) {
+            /* off the ground (jumping, falling, flying along Mario's path) */
+            s32 airborne = pos[1] - floorY > 40.0f;
+
+            if (gPlayer1Controller->buttonPressed & B_BUTTON) {
+                sSlide = 24;
+            }
+            if (sSlide > 0) {
+                sSlide--;
+                move = PET_SLIDE;
+            }
+            /* and whenever Mario dives or goes down a slide */
+            if (airborne || (m->action & ACT_FLAG_SWIMMING) || m->action == ACT_DIVE || m->action == ACT_DIVE_SLIDE
+                || (m->action & ACT_FLAG_BUTT_OR_STOMACH_SLIDE)) {
+                move = PET_SLIDE;
+            }
+        }
+        /* Ukiki paddles all the time in the water, also on the spot */
+        if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING)) {
+            move = PET_WALK;
+        }
+        practice_pet_animate(&o->header.gfx, sFollowers[i].pet, move);
+    }
+    if (sFollowers[i].pet == PET_MOLE && moving) {   /* no walk cycle: it hops */
+        f32 hop = sins((u16)(gGlobalTimer * 0x1000));
+        pos[1] += 35.0f * (hop < 0.0f ? -hop : hop);
+    }
+    if (sFollowers[i].hover > 0.0f) {   /* a flyer floats and bobs */
+        pos[1] += sFollowers[i].hover + 12.0f * sins((u16)(gGlobalTimer * 0x500));
+    }
+    o->oPosX = pos[0];
+    o->oPosY = pos[1];
+    o->oPosZ = pos[2];
+    o->oFaceAngleYaw = sFollowers[i].beside
+        ? m->faceAngle[1] : atan2s(m->pos[2] - pos[2], m->pos[0] - pos[0]);
+    /* Mario's path cuts through slopes and ledges: never go below the ground.
+       The long ones (MIPS, a sliding penguin) also lean with the slope. */
+    pitch = 0;
+    if (ground != NULL) {
+        f32 y = sFollowers[i].hover > 0.0f ? floorY + 40.0f : floorY;
+
+        if (pos[1] <= y + 10.0f && ground->normal.y > 0.0f
+            && (sFollowers[i].pet == PET_MIPS || move == PET_SLIDE)) {
+            /* how far the ground rises per unit in walking direction */
+            f32 rise = -(ground->normal.x * sins(o->oFaceAngleYaw)
+                         + ground->normal.z * coss(o->oFaceAngleYaw)) / ground->normal.y;
+
+            if (rise < 1.25f && rise > -1.25f) {
+                pitch = -atan2s(80.0f, 80.0f * rise);
+            }
+        }
+        if (pos[1] < y) pos[1] = y;
+    }
+    o->oPosY = pos[1];
+    /* a swimming or flying penguin points where Mario points */
+    if (sFollowers[i].pet == PET_PENGUIN
+        && (m->action & ACT_FLAG_SWIMMING_OR_FLYING)) {
+        pitch = m->marioObj->header.gfx.angle[0];
+    }
+    /* Ukiki has no swim animation: it runs while lying flat in the water */
+    if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING)) {
+        pitch = m->marioObj->header.gfx.angle[0] + 0x3000;
+        pos[1] += 30.0f + 6.0f * sins((u16)(gGlobalTimer * 0x0C00));
+    }
+    roll = 0;
+    {
+        /* Mario backflips or side flips: the follower does one too */
+        static s16 sFlip, sFlipSide;
+        static u32 sLastAction;
+
+        if (m->action != sLastAction
+            && (m->action == ACT_BACKFLIP || m->action == ACT_SIDE_FLIP)) {
+            sFlip = 20;
+            sFlipSide = (m->action == ACT_SIDE_FLIP);
+        }
+        sLastAction = m->action;
+        if (sFlip > 0) {
+            s32 done = 20 - --sFlip;                /* 1..20 */
+            s16 turn = (s16) (done * 0x10000 / 20);
+            f32 half = 40.0f * sFollowers[i].scale; /* turn about the middle */
+
+            pos[1] += 6.0f * done * (20 - done) / 5.0f + half * (1.0f - coss(turn));
+            if (sFlipSide) roll = turn;
+            else pitch = -turn;
+        }
+    }
+    vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
+    vec3s_set(o->header.gfx.angle, pitch, o->oFaceAngleYaw, roll);
+    vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
+              sFollowers[i].scale);
+
+    /* Mario flies or swims: who can do neither sits on Mario's back. The
+       penguin keeps trailing behind on its belly, flyers keep flying, and
+       Ukiki swims along in the water. */
+    o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
+    if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN
+        && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP
+            || ((m->action & ACT_FLAG_SWIMMING)
+                && sFollowers[i].pet != PET_UKIKI))) {   /* it swims along */
+        f32 small = sFollowers[i].scale * 0.62f;
+
+        vec3f_set(o->header.gfx.scale, small, small, small);
+        practice_pet_animate(&o->header.gfx, sFollowers[i].pet, PET_STAND);
+        /* holds on like a backpack: belly on Mario's back, head at the neck */
+        if (o->header.gfx.sharedChild != NULL) {
+            Vec3s lean;
+
+            vec3s_set(lean, 0x3800, 0, 0);
+            init_graph_node_rotation(NULL, &sBackTurn, LAYER_OPAQUE, NULL, lean);
+            /* only borrow the model as a child: its own links stay untouched */
+            sBackTurn.node.children = practice_skip_shadow(o->header.gfx.sharedChild);
+            o->header.gfx.sharedChild = &sBackTurn.node;
+        }
+        /* drawn at the joint instead of on its own */
+        o->header.gfx.node.flags &= ~GRAPH_RENDER_ACTIVE;
+        sBackRider = o;
+    }
+}
+
 static void practice_dx_after_objects(void) {
-    if (gPracticeCapInHand && gMarioState != NULL && (gMarioState->flags & MARIO_CAP_ON_HEAD)) {
-        struct MarioBodyState *body = gMarioState->marioBodyState;
-        body->capState  = MARIO_HAS_DEFAULT_CAP_OFF;
-        body->handState = (gMarioState->flags & MARIO_WING_CAP) ? MARIO_HAND_HOLDING_WING_CAP
-                                                               : MARIO_HAND_HOLDING_CAP;
+    struct MarioState *m = gMarioState;
+
+    practice_pets_update(
+        gPracticeHoldItem >= 3 && gPracticeHoldItem < 3 + (s32) ARRAY_COUNT(sHoldModels)
+            ? sHoldModels[gPracticeHoldItem - 3].pet : -1,
+        gPracticeFollower > 0 && gPracticeFollower <= (s32) ARRAY_COUNT(sFollowers)
+            ? sFollowers[gPracticeFollower - 1].pet : -1,
+        gPracticeUkikiCap);
+    practice_follower_update();
+    /* PET CAP: while a pet is around (held or following), it wears the cap and
+       Mario goes without (looks only) */
+    if (gPracticeUkikiCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
+        && (follower_alive()
+            || (practice_hold_index() >= 0 && sHoldModels[practice_hold_index()].pet >= 0))) {
+        m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;
+    }
+
+    if ((gPracticeHoldItem >= 3 || sBackRider != NULL) && gLoadedGraphNodes != NULL) {
+        struct GraphNode *root = gLoadedGraphNodes[MODEL_MARIO];
+
+        if (root != sHookRoot || sHookHand == NULL
+            || (void *) sHookHand->fnNode.func != (void *) practice_hand_grab_pos) {
+            sHookRoot = root;
+            sHookHand = NULL;
+            sRiderCount = 0;
+            practice_hook_hands(root);
+        }
+    }
+    /* carry it on the open hand instead of a fist */
+    if (practice_hold_index() >= 0 && sHoldModels[practice_hold_index()].grip == GRIP_OPEN
+        && m != NULL
+        && m->marioBodyState->handState == MARIO_HAND_FISTS) {
+        m->marioBodyState->handState = MARIO_HAND_OPEN;
+    }
+    if ((gPracticeHoldItem == 1 || gPracticeHoldItem == 2) && m != NULL && m->heldObj == NULL
+        && (m->flags & MARIO_CAP_ON_HEAD)) {
+        struct MarioBodyState *body = m->marioBodyState;
+        if (gPracticeHoldItem == 1) {
+            body->capState = MARIO_HAS_DEFAULT_CAP_OFF;
+        }
+        body->handState = (m->flags & MARIO_WING_CAP) ? MARIO_HAND_HOLDING_WING_CAP
+                                                      : MARIO_HAND_HOLDING_CAP;
     }
 }
 
@@ -997,7 +1547,7 @@ void practice_clear_object_pool(void) {
     clear_dynamic_surfaces();
 }
 
-/* Set by an L-reset, consumed by the reload that follows. JP never clears Mario's
+/* Set by every practice reset or warp, consumed by the reload that follows. JP never clears Mario's
    platform pointer on a reload, so the platform he stood on when resetting would
    push him right after spawning (spawning displacement, e.g. RR / BitDW). */
 extern struct Object *gMarioPlatform;

@@ -217,7 +217,7 @@ static u16 pset_checksum(const u8 *p, s32 n) {
     return sum;
 }
 
-extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
+extern s32 gPracticeUkikiCap, gPracticeFollower, gPracticeHoldItem, gPracticeStarJump;   /* practice_menu.c */
 
 /* pack the live settings into buf (PSET_BUF_SIZE bytes) */
 static void pset_pack(u8 *buf) {
@@ -284,8 +284,10 @@ static void pset_pack(u8 *buf) {
 #endif
 
     /* DX 1.1, reserve tail as above: old saves read 0 = both off. */
-    buf[n++] = (u8) gPracticeCapInHand;
+    buf[n++] = (u8) gPracticeHoldItem;    /* 1.1 stored CAP IN HAND here: 1 = CAP */
     buf[n++] = (u8) gPracticeStarJump;
+    buf[n++] = (u8) gPracticeFollower;
+    buf[n++] = (u8) gPracticeUkikiCap;
 
     /* checksum over everything after the header (byte 8 onward) */
     {
@@ -346,8 +348,13 @@ static void pset_unpack(const u8 *buf) {
     if (gGhostFullTransp > 224) gGhostFullTransp = 224;
 #endif
 
-    gPracticeCapInHand = buf[n++] == 1;
+    gPracticeHoldItem  = buf[n++];
+    if (gPracticeHoldItem > 13) gPracticeHoldItem = 0;
     gPracticeStarJump  = buf[n++] == 1;
+    gPracticeFollower  = buf[n++];
+    if (gPracticeFollower > 7) gPracticeFollower = 0;
+    gPracticeUkikiCap  = buf[n++];
+    if (gPracticeUkikiCap > 2) gPracticeUkikiCap = 0;
 
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the
