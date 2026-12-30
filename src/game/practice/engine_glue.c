@@ -419,8 +419,8 @@ static void practice_hook_hands(struct GraphNode *first) {
     do {
         if (n->type == GRAPH_NODE_TYPE_HELD_OBJ) {
             struct GraphNodeHeldObject *held = (struct GraphNodeHeldObject *) n;
-            if (held->fnNode.func == geo_switch_mario_hand_grab_pos) {
-                held->fnNode.func = practice_hand_grab_pos;
+            if ((void *) held->fnNode.func == (void *) geo_switch_mario_hand_grab_pos) {
+                held->fnNode.func = (GraphNodeFunc) practice_hand_grab_pos;
             }
         }
         practice_hook_hands(n->children);
