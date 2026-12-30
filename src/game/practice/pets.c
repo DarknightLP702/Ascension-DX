@@ -422,6 +422,10 @@ static void load_into(struct PetSlot *slot, s32 pet) {
     load_pet(slot, &defs[pet]);
 }
 
+/* loading borrows the ghost's memory: not during a race or replay, nor while the
+   RSP may still be drawing the puppet from it */
+static s32 sGhostWait;
+
 static void update_slot(struct PetSlot *slot, s32 pet) {
     if (slot->pet == pet + 1) return;
     if (slot->pet != 0) {              /* let go first, overwrite later */
@@ -432,8 +436,7 @@ static void update_slot(struct PetSlot *slot, s32 pet) {
         slot->wait--;
         return;
     }
-    /* loading borrows the ghost's memory, so never during a race or replay */
-    if (pet < 0 || ghost_race_active() || ghost_replay_active()) return;
+    if (pet < 0 || sGhostWait > 0) return;
     ghost_render_forget_tint_copy();
     load_into(slot, pet);
     slot->pet = pet + 1;
@@ -482,6 +485,11 @@ static void show_cap(struct PetSlot *slot, s32 cap) {
 }
 
 void practice_pets_update(s32 handPet, s32 followPet, s32 cap) {
+    if (ghost_race_active() || ghost_replay_active()) {
+        sGhostWait = SLOT_WAIT;
+    } else if (sGhostWait > 0) {
+        sGhostWait--;
+    }
     update_slot(&sSlots[0], handPet);
     update_slot(&sSlots[1], followPet);
     show_cap(&sSlots[0], cap);

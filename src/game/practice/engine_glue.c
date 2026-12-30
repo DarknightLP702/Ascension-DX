@@ -606,6 +606,25 @@ static s32 follower_alive(void) {
            && sFollowObj->oHealth == FOLLOW_MARK;
 }
 
+/* A savestate or ghost start state holds a copy of the object pool, so it can
+   bring back a follower whose model and animation are not loaded (any more).
+   Drop every follower after a restore; the next frame spawns a fresh one. */
+void practice_drop_followers(void) {
+    s32 i;
+
+    for (i = 0; i < OBJECT_POOL_CAPACITY; i++) {
+        struct Object *o = &gObjectPool[i];
+
+        if (o->activeFlags != ACTIVE_FLAG_DEACTIVATED && o->oHealth == FOLLOW_MARK) {
+            o->header.gfx.sharedChild = NULL;
+            o->header.gfx.animInfo.curAnim = NULL;
+            obj_mark_for_deletion(o);
+        }
+    }
+    sFollowObj = NULL;
+    sCrumbCount = 0;
+}
+
 static void practice_follower_update(void) {
     struct MarioState *m = gMarioState;
     s32 i = gPracticeFollower - 1;
@@ -661,6 +680,7 @@ static void practice_follower_update(void) {
     }
 
     if (!follower_alive()) {
+        if (gFreeObjectList.next == NULL) return;   /* full pool: spawn_object could hang */
         sFollowObj = spawn_object(m->marioObj, MODEL_NONE, bhvStaticObject);
         if (sFollowObj == NULL) return;
         sFollowObj->oHealth = FOLLOW_MARK;

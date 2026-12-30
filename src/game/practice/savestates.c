@@ -918,6 +918,12 @@ static s32 savestate_restore_ex(FullSaveState *s, s32 freshArea) {
         }
     }
 #endif
+    /* followers in the restored pool may point at models that are gone */
+    {
+        extern void practice_drop_followers(void);
+        practice_drop_followers();
+    }
+
     /* Re-bind the area's warp nodes to the RESTORED object pool. The pool was
        copied back by INDEX above, so a warp node's ->object (bound by the fresh
        load's load_obj_warp_nodes to a pool slot) can now point at a DIFFERENT
