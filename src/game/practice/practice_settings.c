@@ -349,10 +349,10 @@ static void pset_unpack(const u8 *buf) {
 #endif
 
     gPracticeHoldItem  = buf[n++];
-    if (gPracticeHoldItem > 12) gPracticeHoldItem = 0;
+    if (gPracticeHoldItem > 13) gPracticeHoldItem = 0;
     gPracticeStarJump  = buf[n++] == 1;
     gPracticeFollower  = buf[n++];
-    if (gPracticeFollower > 6) gPracticeFollower = 0;
+    if (gPracticeFollower > 7) gPracticeFollower = 0;
     gPracticeUkikiCap  = buf[n++];
     if (gPracticeUkikiCap > 2) gPracticeUkikiCap = 0;
 

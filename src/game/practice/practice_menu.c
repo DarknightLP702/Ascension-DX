@@ -394,10 +394,10 @@ static const char *const sMarioPresetLabels[] = {
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
 static const char *const sHoldLabels[] = { "OFF", "CAP", "2 CAPS", "STAR", "1UP", "KEY", "RED COIN",
-                                         "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT" };
+                                         "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 13, sHoldLabels, NULL, NULL, 0 },
+    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 14, sHoldLabels, NULL, NULL, 0 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
@@ -555,10 +555,10 @@ static const SubItem sEmblemItems[] = {
 #endif
 
 /* COLORS submenu removed — MARIO/STARS/COINS/HUD now live directly here. */
-static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT" };
+static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
 static const char *const sPetCapLabels[] = { "OFF", "HEAD", "BACK" };
 static const SubItem sPetItems[] = {
-    { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 7, sFollowLabels, NULL, NULL, 0 },
+    { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 8, sFollowLabels, NULL, NULL, 0 },
     { "PET CAP",   STYPE_CYCLE,  &gPracticeUkikiCap, 0,0, 3, sPetCapLabels, NULL, NULL, 0 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))

@@ -420,6 +420,7 @@ static const struct {
     { MODEL_NONE,       PET_BOO,     SEAT_HAND,     GRIP_OPEN, 0, 0.22f, -140,  60, 110 },
     { MODEL_NONE,       PET_MOLE,    SEAT_HEAD,     GRIP_FIST, 0, 0.55f,    0, 265,   0 },
     { MODEL_NONE,       PET_BAT,     SEAT_HAND,     GRIP_OPEN, 0, 0.40f, -130,  40, 100 },
+    { MODEL_NONE,       PET_OWL,     SEAT_SHOULDER, GRIP_FIST, 0, 0.30f, -145, -55,  -5 },
 };
 
 /* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
@@ -455,7 +456,7 @@ static void practice_fill_dummy(s32 i) {
     if (pet >= 0) {
         gfx->sharedChild = practice_pet_node(pet);
         gfx->node.flags |= GRAPH_RENDER_HAS_ANIMATION;
-        practice_pet_animate(gfx, pet, FALSE);
+        practice_pet_animate(gfx, pet, PET_STAND);
     } else {
         gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
         gfx->animInfo.curAnim = NULL;
@@ -594,6 +595,7 @@ static const struct {
     { PET_BOO,     0.45f, 70.0f, 0 },
     { PET_MOLE,    1.5f,   0.0f, 0 },
     { PET_BAT,     0.8f, 110.0f, 1 },
+    { PET_OWL,     0.55f, 90.0f, 0 },
 };
 
 static struct Object *sFollowObj;
@@ -690,7 +692,22 @@ static void practice_follower_update(void) {
                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
     o->oOpacity = 255;
     o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);
-    practice_pet_animate(&o->header.gfx, sFollowers[i].pet, moving);
+    {
+        static s16 sSlide;      /* frames the penguin stays on its belly */
+        s32 move = moving ? PET_WALK : PET_STAND;
+
+        if (sFollowers[i].pet == PET_PENGUIN) {
+            if ((gPlayer1Controller->buttonPressed & B_BUTTON) || m->action == ACT_DIVE
+                || m->action == ACT_DIVE_SLIDE) {
+                sSlide = 24;
+            }
+            if (sSlide > 0) {
+                sSlide--;
+                move = PET_SLIDE;
+            }
+        }
+        practice_pet_animate(&o->header.gfx, sFollowers[i].pet, move);
+    }
     if (sFollowers[i].beside) {
         /* off Mario's right shoulder, easing after him so turns look like flying */
         s16 yaw = m->faceAngle[1];

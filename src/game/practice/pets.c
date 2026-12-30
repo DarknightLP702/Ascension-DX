@@ -20,6 +20,7 @@
 #include "game/decompress.h"
 #include "game/memory.h"
 #include "game/object_helpers.h"
+#include "../../../actors/group1.h"     /* owl (Hoot) */
 #include "../../../actors/group6.h"     /* Ukiki */
 #include "../../../actors/group7.h"     /* penguin */
 #include "../../../actors/group9.h"     /* Boo */
@@ -50,7 +51,7 @@ struct PetDef {
     u8 seg, geoSeg;
     const void *geo;
     const void *anims;                /* segmented animation table, or NULL */
-    u8 idle, walk;
+    u8 idle, walk, slide;
 };
 
 /* where the cap sits: in the space of the joint found by `by`, placed, turned
@@ -63,6 +64,7 @@ static const s16 sCapBack[PET_COUNT][2] = {   /* in PracticePet order */
     { 115,  80 },   /* Boo: upper back, above the tail */
     {  90, 110 },   /* mole */
     {   0,  60 },   /* bat */
+    { 110,  90 },   /* owl */
 };
 
 enum CapJoint { JOINT_NONE, JOINT_AT, JOINT_SCALE, JOINT_BILLBOARD_PARENT };
@@ -78,6 +80,7 @@ static const struct CapFit {
     { JOINT_SCALE,            { 0, 0, 0 },     { 0, 100, 0 }, { 0, 0, 0 },     1.0f },   /* PET_BOO */
     { JOINT_AT,               { 116, 0, 0 },   { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_MOLE */
     { JOINT_BILLBOARD_PARENT, { 0, 0, 0 },     { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_BAT */
+    { JOINT_AT,               { 96, 0, 0 },    { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_OWL */
 };
 
 static struct PetSlot {
@@ -85,7 +88,7 @@ static struct PetSlot {
     s32 wait;
     struct GraphNode *node;
     struct GraphNode *cap, *capBack;   /* hidden unless worn there */
-    struct Animation *anim[2];    /* idle, walk */
+    struct Animation *anim[3];    /* by enum PetMove */
     /* copied cap lights, so they can follow Mario's cap colour */
     struct { u8 *col; u8 shade; } capLight[CAP_LIGHTS_MAX];
     s32 capLightCount;
@@ -379,7 +382,7 @@ static void load_pet(struct PetSlot *slot, const struct PetDef *def) {
     sEnd = sNext + PET_SLOT_SIZE;
     slot->capLightCount = 0;
     slot->capColor = 0xFF0000;
-    slot->anim[0] = slot->anim[1] = NULL;
+    slot->anim[0] = slot->anim[1] = slot->anim[2] = NULL;
 
     /* build the graph nodes from the geo layout, as a level script would */
     pool.totalSpace = 0x1000;
@@ -395,6 +398,7 @@ static void load_pet(struct PetSlot *slot, const struct PetDef *def) {
     if (def->anims != NULL) {
         slot->anim[0] = copy_anim(def->anims, def->idle);
         slot->anim[1] = copy_anim(def->anims, def->walk);
+        slot->anim[2] = def->slide == def->walk ? slot->anim[1] : copy_anim(def->anims, def->slide);
     }
     if (sFailed) {            /* out of room: leave this pet out */
         slot->node = NULL;
@@ -407,13 +411,14 @@ static void load_into(struct PetSlot *slot, s32 pet) {
                    _##group##_geoSegmentRomStart, _##group##_geoSegmentRomEnd
     const struct PetDef defs[PET_COUNT] = {
         { ROM(group7),  0x05, 0x0C, penguin_geo, penguin_seg5_anims_05008B74,
-          PENGUIN_ANIM_IDLE, PENGUIN_ANIM_WALK },
+          PENGUIN_ANIM_IDLE, PENGUIN_ANIM_WALK, 1 },
         { ROM(group6),  0x05, 0x0C, ukiki_geo, ukiki_seg5_anims_05015784,
-          UKIKI_ANIM_ITCH, UKIKI_ANIM_RUN },
-        { ROM(group15), 0x06, 0x0D, mips_geo, mips_seg6_anims_06015634, 0, 1 },
-        { ROM(group9),  0x05, 0x0C, boo_geo, NULL, 0, 0 },
-        { ROM(group6),  0x05, 0x0C, monty_mole_geo, monty_mole_seg5_anims_05007248, 3, 3 },
-        { ROM(group17), 0x06, 0x0D, swoop_geo, swoop_seg6_anims_060070D0, 0, 0 },
+          UKIKI_ANIM_ITCH, UKIKI_ANIM_RUN, UKIKI_ANIM_RUN },
+        { ROM(group15), 0x06, 0x0D, mips_geo, mips_seg6_anims_06015634, 0, 1, 1 },
+        { ROM(group9),  0x05, 0x0C, boo_geo, NULL, 0, 0, 0 },
+        { ROM(group6),  0x05, 0x0C, monty_mole_geo, monty_mole_seg5_anims_05007248, 3, 3, 3 },
+        { ROM(group17), 0x06, 0x0D, swoop_geo, swoop_seg6_anims_060070D0, 0, 0, 0 },
+        { ROM(group1),  0x05, 0x0C, hoot_geo, hoot_seg5_anims_05005768, 0, 0, 0 },
     };
 #undef ROM
 
@@ -510,9 +515,9 @@ struct GraphNode *practice_pet_node(s32 pet) {
     return slot != NULL ? slot->node : NULL;
 }
 
-void practice_pet_animate(struct GraphNodeObject *gfx, s32 pet, s32 moving) {
+void practice_pet_animate(struct GraphNodeObject *gfx, s32 pet, s32 move) {
     struct PetSlot *slot = slot_of(pet);
-    struct Animation *anim = slot != NULL ? slot->anim[moving != 0] : NULL;
+    struct Animation *anim = slot != NULL ? slot->anim[move] : NULL;
 
     if (gfx->animInfo.curAnim != anim) {
         gfx->animInfo.curAnim = anim;
