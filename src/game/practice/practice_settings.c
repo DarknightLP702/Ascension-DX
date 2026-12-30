@@ -13,6 +13,7 @@
 #if PRACTICE_ENABLE_GHOSTS
 #include "ghost.h"        /* gGhostBackend, ghost_mbx_submit, gMbx* (EMU settings) */
 #include "ghost_mbx.h"    /* GMBX_CMD_SETSAVE / SETLOAD */
+#include "ghost_records.h" /* EMU: the preset slot's storage */
 #endif
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
@@ -216,9 +217,14 @@ static u16 pset_checksum(const u8 *p, s32 n) {
     return sum;
 }
 
+extern s32 gPracticeCapInHand, gPracticeStarJump;   /* practice_menu.c */
+
 /* pack the live settings into buf (PSET_BUF_SIZE bytes) */
 static void pset_pack(u8 *buf) {
     s32 i, n = 0;
+#if PRACTICE_ENABLE_MARIO_COLORS && PRACTICE_ENABLE_HUD_REPOSITION
+    s32 hudSpare;
+#endif
 
     for (i = 0; i < PSET_BUF_SIZE; i++) buf[i] = 0;
 
@@ -247,6 +253,11 @@ static void pset_pack(u8 *buf) {
 #endif
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
+#if PRACTICE_ENABLE_MARIO_COLORS
+    /* DX 1.1: the saved CUSTOM look lives in the unused HUD slots (written after
+       the loop below), so the block keeps its size and layout */
+    hudSpare = n + HE_COUNT * 4;
+#endif
     for (i = 0; i < PSET_HUD_SLOTS; i++) {
         s16 x = (i < HE_COUNT) ? gHudOffX[i] : 0;
         s16 y = (i < HE_COUNT) ? gHudOffY[i] : 0;
@@ -255,6 +266,10 @@ static void pset_pack(u8 *buf) {
         buf[n++] = (u8)((u16) y >> 8);
         buf[n++] = (u8) y;
     }
+#endif
+
+#if PRACTICE_ENABLE_MARIO_COLORS && PRACTICE_ENABLE_HUD_REPOSITION
+    mario_custom_pack(buf + hudSpare);
 #endif
 
     /* HUD-only font style — packed in the RESERVE tail (not in sByteFields) so it
@@ -267,6 +282,10 @@ static void pset_pack(u8 *buf) {
        saves read 0 here = the shipped look — no PSET_VERSION bump needed). */
     buf[n++] = (u8) gGhostFullTransp;
 #endif
+
+    /* DX 1.1, reserve tail as above: old saves read 0 = both off. */
+    buf[n++] = (u8) gPracticeCapInHand;
+    buf[n++] = (u8) gPracticeStarJump;
 
     /* checksum over everything after the header (byte 8 onward) */
     {
@@ -301,6 +320,9 @@ static void pset_unpack(const u8 *buf) {
 #endif
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
+#if PRACTICE_ENABLE_MARIO_COLORS
+    mario_custom_unpack(buf + n + HE_COUNT * 4);
+#endif
     for (i = 0; i < PSET_HUD_SLOTS; i++) {
         s16 x = (s16)(((u16) buf[n] << 8) | buf[n + 1]);
         s16 y = (s16)(((u16) buf[n + 2] << 8) | buf[n + 3]);
@@ -323,6 +345,9 @@ static void pset_unpack(const u8 *buf) {
     if (gGhostFullTransp < 0)   gGhostFullTransp = 0;
     if (gGhostFullTransp > 224) gGhostFullTransp = 224;
 #endif
+
+    gPracticeCapInHand = buf[n++] == 1;
+    gPracticeStarJump  = buf[n++] == 1;
 
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the
@@ -455,14 +480,26 @@ void settings_flush(void) {
    each other by 16/32 bytes, so saving preset slot 0/1 corrupted them. */
 #define PSET_PRESET_BLOCK(i) (104 + (i) * 40)   /* bytes 832/1152/1472 (v7) */
 
+#if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
+/* EMU build: one slot (CUSTOM), kept in a file by the plugin bridge. */
+s32 settings_preset_used(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    return img != NULL && pset_valid(img);
+}
+#else
 s32 settings_preset_used(s32 slot) {
     if (slot < 0 || slot > 2) return 0;
     return sPresetUsed[slot];
 }
+#endif
 
 /* the menu's virtual RESET preset — back to the boot defaults (vanilla),
    exactly the image an empty preset slot would load. */
 void settings_apply_defaults(void) {
+#if PRACTICE_ENABLE_MARIO_COLORS
+    mario_custom_remember();
+#endif
     pset_unpack(sDefaults);
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* the cap emblem (CUSTOMIZE > MARIO > ALPHA) is not part of the persisted
@@ -472,6 +509,33 @@ void settings_apply_defaults(void) {
 #endif
 }
 
+#if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
+s32 settings_preset_save(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    if (img == NULL) return 2;
+    pset_pack(img);
+    ghost_records_preset_changed();
+    return 0;
+}
+
+s32 settings_preset_load(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    if (img == NULL) return 2;          /* not read yet: change nothing */
+    pset_unpack(pset_valid(img) ? img : sDefaults);
+    return 0;
+}
+
+s32 settings_preset_clear(s32 slot) {
+    u8 *img = ghost_records_preset();
+    (void) slot;
+    if (img == NULL) return 2;
+    img[0] = 0;                         /* killing the magic is enough */
+    ghost_records_preset_changed();
+    return 0;
+}
+#else
 s32 settings_preset_save(s32 slot) {
     s32 status, tries = 4;
     if (slot < 0 || slot > 2) return 1;
@@ -516,6 +580,7 @@ s32 settings_preset_clear(s32 slot) {
     if (status == 0) sPresetUsed[slot] = 0;
     return (status == 0) ? 0 : 2;
 }
+#endif
 
 #if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
 static s32 sEmuLoadPending = 0;   /* EMU: SETLOAD armed at boot, applied in _emu_tick */

@@ -420,6 +420,7 @@ static void reset_full_reload(s16 area, s16 node, s16 arg, s32 white) {
 }
 
 void practice_level_reset(void) {
+    extern s32 gPracticeClearPlatform;   /* engine_glue.c */
     u32 act;
 
     if (gCurrentArea == NULL || gMarioState == NULL) return;
@@ -504,6 +505,7 @@ void practice_level_reset(void) {
 #endif
 
     gPracticeResetLivesPending = 1;
+    gPracticeClearPlatform = 1;
 
     /* Lakitu Skip: an L-reset returns to the castle-grounds start — re-arm the
        one-shot so DIALOG_033 shows again once Mario has respawned (practice_main.c). */

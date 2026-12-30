@@ -370,6 +370,16 @@ static const SubItem sHudItems[] = {
 #define N_HUD_ITEMS 1
 #endif
 
+/* MARIO page extras (saved in practice_settings.c). */
+s32 gPracticeCapInHand = 0;   /* carry the cap instead of wearing it (looks only) */
+s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
+
+/* Switching it off takes the jump away again right away. */
+static void star_jump_changed(void) {
+    extern u8 gSpecialTripleJump;
+    if (!gPracticeStarJump) gSpecialTripleJump = FALSE;
+}
+
 /* ---------------------------------------------------------------------------
    MARIO color submenu
    --------------------------------------------------------------------------- */
@@ -382,6 +392,8 @@ static const char *const sMarioPresetLabels[] = {
 };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
+    { "CAP IN HAND", STYPE_TOGGLE, &gPracticeCapInHand, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
     { "ALPHA",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_EMBLEM, 0 },
@@ -582,7 +594,7 @@ static const SubItem sResetItems[] = {
    page arrive later.
    --------------------------------------------------------------------------- */
 #if PRACTICE_ENABLE_GHOSTS
-static const char *const sGhostSaveLabels[]    = { "MANUAL", "ALWAYS" };
+static const char *const sGhostSaveLabels[]    = { "MANUAL", "ALWAYS", "RECORD" };
 static const char *const sGhostRenderLabels[]  = { "CONSOLE", "FULL", "CONSOLE++" };
 static const char *const sGhostBackendLabels[] = { "N64", "EMU" };
 static const char *const sGhostSoundLabels[]   = { "NORMAL", "PITCH", "OFF" };
@@ -667,7 +679,7 @@ static const SubItem sGhostMiscItems[] = {
 static const SubItem sGhostItems[] = {
     { "GHOSTS",          STYPE_TOGGLE, &gGhostsEnabled,   0,0, 0, NULL,                NULL, NULL,            0 },
     { "  RECORD GHOST",  STYPE_TOGGLE, &gGhostRecordOn,   0,0, 0, NULL,                NULL, &gGhostsEnabled,  1, ghost_record_toggle_changed },
-    { "    SAVE",        STYPE_CYCLE,  &gGhostSaveMode,   0,0, 2, sGhostSaveLabels,    NULL, &sGhostSaveVis,  1 },
+    { "    SAVE",        STYPE_CYCLE,  &gGhostSaveMode,   0,0, 3, sGhostSaveLabels,    NULL, &sGhostSaveVis,  1 },
     { "  RACE RENDER", STYPE_CYCLE,  &gGhostRaceRender, 0,0, 3, sGhostRenderLabels,  NULL, &gGhostsEnabled, 1 },
     { "    TRANSPARENCY", STYPE_INT, &gGhostFullTransp, 0,224, 0, NULL,              NULL, &sGhostFullVis,  1 },
     { "  GHOST SOUNDS",STYPE_CYCLE,  &gGhostSoundPitch, 0,0, 3, sGhostSoundLabels,   NULL, &gGhostsEnabled, 1 },
@@ -1407,7 +1419,7 @@ static void sub_int_change(const SubItem *it, s32 delta) {
     /* Bug#2: the FULL-render TRANSPARENCY row is a coarse, RENDER-ONLY value — step by
        16 (0..224 in ~15 notches) and SKIP the race/replay-abort notify below, so tweaking
        the puppet's alpha can never tear down a live race or replay (it's purely cosmetic). */
-    if (it->var == &gGhostFullTransp) { delta *= 16; renderOnly = 1; }
+    if (it->var == &gGhostFullTransp) { delta = (delta > 0) ? 16 : -16; renderOnly = 1; }
 #endif
     v = *it->var + delta;
     if (v < it->imin) v = it->imin;
@@ -1575,11 +1587,14 @@ static void update_submenu(void) {
             }
         }
         if (p & U_CBUTTONS) {         /* load (empty = defaults) */
-            settings_preset_load(cur->imin);
-            gPracPreset = 0; gStageRtaPreset = 0;   /* a CUSTOM/other load
-                                                        turns the hard presets off */
-            settings_mark_dirty();
-            menu_sfx(SOUND_MENU_STAR_SOUND);
+            if (settings_preset_load(cur->imin) == 0) {
+                gPracPreset = 0; gStageRtaPreset = 0;   /* a CUSTOM/other load
+                                                            turns the hard presets off */
+                settings_mark_dirty();
+                menu_sfx(SOUND_MENU_STAR_SOUND);
+            } else {
+                menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+            }
         }
         if (d & Z_TRIG) {             /* hold 0.5 s = clear slot */
             if (++sPresetZHold == ZHOLD_FRAMES) {
@@ -1657,6 +1672,14 @@ static void update_submenu(void) {
         sHoldDir = -1; sHoldFrames = 0;
     }
 
+    /* DX: C-Up / C-Down step numbers by 10 */
+    if (cur->stype == STYPE_INT && (p & (U_CBUTTONS | D_CBUTTONS))) {
+        sHoldDir = (p & U_CBUTTONS) ? 10 : -10;
+        sHoldFrames = 0;
+        sub_int_change(cur, sHoldDir);
+        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+    }
+
     /* Hold-repeat for INT items */
     if (cur->stype == STYPE_INT) {
         if ((d & R_CBUTTONS) && sHoldDir == 1) {
@@ -1667,6 +1690,11 @@ static void update_submenu(void) {
             sHoldFrames++;
             if (sHoldFrames >= HOLD_DELAY && (sHoldFrames - HOLD_DELAY) % HOLD_REPEAT == 0)
                 sub_int_change(cur, -1);
+        } else if (((d & U_CBUTTONS) && sHoldDir == 10)
+                   || ((d & D_CBUTTONS) && sHoldDir == -10)) {
+            sHoldFrames++;
+            if (sHoldFrames >= HOLD_DELAY && (sHoldFrames - HOLD_DELAY) % HOLD_REPEAT == 0)
+                sub_int_change(cur, sHoldDir);
         } else {
             sHoldDir = 0; sHoldFrames = 0;
         }
@@ -2381,19 +2409,27 @@ static void update_ghost_browse(void) {
         if (sGBState == 1) {                        /* LIST finished */
             if (gMbxResult == 0) {
                 volatile struct GhostMbx_s *m = ghost_mbx_ptr();
-                s32 cnt = (s32) m->count, i, k;
+                /* Ghost Pager marks its pages; the plain plugin only ever has one */
+                s32 paged = (m->errCode == 0x50414745u);
+                s32 page = (s32) m->count, base = paged ? (s32) m->index : 0;
+                s32 cnt = base + page, i, j, k;
                 if (cnt > GHOST_BROWSE_MAX) cnt = GHOST_BROWSE_MAX;
-                for (i = 0; i < cnt; i++) {
-                    for (k = 0; k < 12 && m->entries[i].name[k]; k++)
-                        sGB[i].name[k] = m->entries[i].name[k];
+                for (i = base, j = 0; i < cnt; i++, j++) {
+                    for (k = 0; k < 12 && m->entries[j].name[k]; k++)
+                        sGB[i].name[k] = m->entries[j].name[k];
                     sGB[i].name[k] = '\0';
-                    sGB[i].level  = (u8) m->entries[i].level;
-                    sGB[i].stars  = (u8) m->entries[i].stars;
-                    sGB[i].time   = (u16) m->entries[i].timeFrames;
-                    sGB[i].method = (u8) (m->entries[i].method & 0xFF);
-                    sGB[i].sub    = (u8) ((m->entries[i].method >> 8) & 1u);  /* bit8: in a per-level subfolder (DLL) vs legacy flat */
+                    sGB[i].level  = (u8) m->entries[j].level;
+                    sGB[i].stars  = (u8) m->entries[j].stars;
+                    sGB[i].time   = (u16) m->entries[j].timeFrames;
+                    sGB[i].method = (u8) (m->entries[j].method & 0xFF);
+                    sGB[i].sub    = (u8) ((m->entries[j].method >> 8) & 1u);  /* bit8: in a per-level subfolder (DLL) vs legacy flat */
                 }
                 sGBn = cnt;
+                if (paged && page == GMBX_LIST_MAX && cnt < GHOST_BROWSE_MAX) {
+                    ghost_mbx_next(0, (u32) cnt);    /* fetch the next page */
+                    ghost_mbx_submit(GMBX_CMD_LIST, 0u, 0u);
+                    return;
+                }
             }
             sGBState = 0;
         } else if (sGBState == 2) {                 /* LOAD finished */
@@ -3254,7 +3290,7 @@ void practice_menu_render(void) {
 
     /* Title */
     gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
-    pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION")) / 2, MY_TOP, "ASCENSION");
+    pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION DX")) / 2, MY_TOP, "ASCENSION DX");
     gPgfxForceWhite = 0;
 
     /* Page header — centered, with a single small underline beneath it */

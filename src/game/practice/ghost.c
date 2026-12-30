@@ -10,6 +10,7 @@
 #include "practice_gfx.h"   /* record/replay overlay */
 #include "level_reset.h"    /* gResetMode, RESET_MODE_* (WARP excluded) */
 #include "sc64_sd.h"        /* SC64_SD_TEST_* (SD self-test overlay) */
+#include "ghost_records.h"
 #include "ghost_fs.h"       /* gfs_* (.uhg save/load) */
 #include "ghost_mbx.h"      /* EMU PJ64 plugin bridge mailbox */
 #include "ghost_online.h"   /* ONLINE upload (P3): stream the staged .uhg over USB */
@@ -145,12 +146,24 @@ static s32 sMbxWaitFrames = 0;
 
 /* Arm a mailbox request (async): fill fields, set PENDING, bump seq LAST.
    dataPhys = PHYSICAL RDRAM addr of the data buffer (KSEG0/1 & 0x1FFFFFFF). */
+static u32 sMbxNextRegion = 0;   /* overrides for the next request only */
+static u32 sMbxNextIndex  = 0;
+
+/* Call right before ghost_mbx_submit: the fields are then in place before the
+   plugin can see the request. region 0 = this ROM's own. */
+void ghost_mbx_next(u32 region, u32 index) {
+    sMbxNextRegion = region;
+    sMbxNextIndex  = index;
+}
+
 void ghost_mbx_submit(u32 cmd, u32 dataPhys, u32 dataLen) {
     volatile GhostMbx *m = GHOST_MBX;
     m->magic    = GMBX_MAGIC;
     m->command  = cmd;
-    m->region   = (u32) (u8) GHOST_REGION_STR[0];
-    m->index    = 0;
+    m->region   = sMbxNextRegion ? sMbxNextRegion : (u32) (u8) GHOST_REGION_STR[0];
+    m->index    = sMbxNextIndex;
+    sMbxNextRegion = 0;
+    sMbxNextIndex  = 0;
     m->dataPhys = dataPhys;
     m->dataLen  = dataLen;
     m->count    = 0;
@@ -923,6 +936,8 @@ static const u8 sValid100c[16] = {
     (1 << 1) | (1 << 5)      /* 15 RR act2, act6 */
 };
 
+static s32 ghost_filed_method(void);   /* defined with the save flow */
+
 /* 1 = this (course, stars) is a legal recording. Only main-stage 100-coin runs are
    restricted to the canonical combos; everything else is allowed. */
 static s32 ghost_combo_ok(s32 course, u32 stars) {
@@ -1016,6 +1031,7 @@ s32 ghost_file_save(const char *path) {
        savestate taken mid-run. */
     if (gGhostBackend == GHOST_BACKEND_EMU && !ghost_relay_ac_ok()) return -14;
 #endif
+    ghost_records_note((s32) sRecCourse, ghost_filed_method(), (s32) sRecStars, timeF);
 
     if (gGhostOnline) {
         ghost_online_upload_begin(p, total);
@@ -1241,6 +1257,18 @@ static void ghost_offer_blocked(s32 why) {
     sBlockedQ     = 1;                   /* phase 1: grace countdown */
 }
 
+/* The timing method a run is filed under (GRABX stops like XCAM). */
+static s32 ghost_filed_method(void) {
+    return (sRecMethod == TIMER_DISP_GRABX) ? TIMER_DISP_XCAM : sRecMethod;
+}
+
+/* ALWAYS saves every run, RECORD only a new best, MANUAL asks instead. */
+static s32 ghost_auto_save_wanted(s32 raceRun) {
+    if (gGhostSaveMode == GHOST_SAVE_ALWAYS) return 1;
+    return ghost_records_is_best((s32) sRecCourse, ghost_filed_method(), (s32) sRecStars,
+                                 raceRun ? sMyTimeFrames : sRecTimeFrames);
+}
+
 /* A fresh live recording just finished (buffers still intact) — arm the post-run
    save flow. A file-loaded replay re-finishing is never re-saved. */
 static void ghost_offer_save(void) {
@@ -1249,7 +1277,7 @@ static void ghost_offer_save(void) {
        -> don't offer at all (server enforces the same). */
     if (!ghost_combo_ok((s32) sRecCourse, (u32) sRecStars)) return;
     /* both SC64 (SD) and EMU (plugin bridge) can save now */
-    sSaveSel   = 0;                  /* default highlight = YES */
+    sSaveSel   = 1;                  /* default highlight = NO: a quick A must not save */
     sSaveDelay = GHOST_IS_BOWSER(sRecLevel) ? GHOST_BOWSER_GRACE : GHOST_SAVE_GRACE;
     sSaveQ     = 1;                  /* phase 1: grace countdown */
 }
@@ -2184,11 +2212,30 @@ void ghost_sd_test_run(void) {
     sSdDiagQ    = 1;
 }
 
+/* AUTOSAVE only: a finished run waits out a short grace (or the race result popup)
+   before it is written. L, a level exit or a savestate load inside that window used
+   to drop it without a word, so write it first. MANUAL keeps asking as before. */
+static void ghost_flush_pending_autosave(void) {
+    if (gGhostSaveMode == GHOST_SAVE_MANUAL || !gGhostsEnabled) return;
+    if (sSaveQ == 1) {
+        sSaveQ = 0;
+        if (!ghost_auto_save_wanted(0)) return;
+        gGhostSaveRes = ghost_file_save(ghost_save_path());
+    } else if (sRaceSaveReady) {
+        sRaceSaveReady = 0;
+        if (!ghost_auto_save_wanted(1)) return;
+        sSaveIsRace = 1;
+        gGhostSaveRes = ghost_file_save(ghost_save_path());
+        sSaveIsRace = 0;
+    }
+}
+
 /* Instantly drop every ghost popup (RACE RESULT / SAVE GHOST? / REPLAY? / CANNOT
    RECORD) AND its grace countdown. Called the moment L-reset is pressed so a
    pending WIN/LOSE result can't linger into the next try (Bug#1). The full race
    teardown still happens in ghost_on_level_reset when the reset warp fires. */
 void ghost_cancel_prompts(void) {
+    ghost_flush_pending_autosave();
     sResultQ = 0; sResultDelay = 0;
     sSaveQ   = 0; sSaveDelay   = 0;
     sReplayQ = 0; sReplayDelay = 0;
@@ -2243,11 +2290,12 @@ static void ghost_race_begin_save(s32 raceAgain) {
     sRacePostSave = raceAgain ? 1 : 2;
     if (sRaceSaveReady) {
         sSaveIsRace = 1;
-        if (gGhostSaveMode == GHOST_SAVE_ALWAYS) {
-            gGhostSaveRes = ghost_file_save(ghost_save_path());   /* autosave the race-run */
+        if (gGhostSaveMode != GHOST_SAVE_MANUAL) {
+            if (ghost_auto_save_wanted(1))
+                gGhostSaveRes = ghost_file_save(ghost_save_path());   /* autosave the race-run */
             ghost_race_post_save_exec();
         } else {
-            sSaveSel = 0;            /* default highlight = YES */
+            sSaveSel = 1;            /* default highlight = NO */
             sSaveQ   = 2;            /* MANUAL: straight to the SAVE GHOST? prompt (no grace) */
         }
     } else {
@@ -2258,6 +2306,7 @@ static void ghost_race_begin_save(s32 raceAgain) {
 void ghost_save_flow_tick(void) {
     ghost_mbx_tick();             /* EMU plugin-bridge async request poll */
     ghost_block_save_persist();   /* B: also clear the dirty flag in pause/cutscene modes */
+    ghost_records_tick();         /* load / store the best times when the mailbox is idle */
     if (!gGhostsEnabled) { sSaveQ = 0; sReplayQ = 0; sBlockedQ = 0; sSdDiagQ = 0; return; }
 
     /* SD DIAGNOSTIC popup (GHOSTS > SD TEST) — top priority; A/B dismisses after a
@@ -2287,8 +2336,9 @@ void ghost_save_flow_tick(void) {
     if (sSaveQ == 1) {                       /* grace countdown */
         if (sSaveDelay > 0) sSaveDelay--;
         if (sSaveDelay > 0) return;
-        if (gGhostSaveMode == GHOST_SAVE_ALWAYS) {
-            gGhostSaveRes = ghost_file_save(ghost_save_path());  /* autosave */
+        if (gGhostSaveMode != GHOST_SAVE_MANUAL) {
+            if (ghost_auto_save_wanted(0))
+                gGhostSaveRes = ghost_file_save(ghost_save_path());  /* autosave */
             sSaveQ = 0;                       /* existing SAVE OK overlay reports */
         } else {
             sSaveQ = 2;                       /* MANUAL: pop the prompt */
@@ -2541,6 +2591,7 @@ void ghost_prompt_render(void) {
 /* Buffer reset on the same sites as savestates (L-reset / level change /
    star-select / warp) — called from savestates_on_level_reset. */
 void ghost_on_level_reset(void) {
+    ghost_flush_pending_autosave();   /* before the run buffers are cleared */
     sRecActive   = 0;
     sRecFrames   = 0;
     sEvtCount    = 0;   /* drop the in-progress area-event list with the run */
@@ -2606,7 +2657,8 @@ void ghost_render(s32 *br_y) {
         if (gGhostWrStatus != 1) pgfx_int(8 + 11 * PGFX_SP, 176, gGhostWrStatus);
     }
     if (gGhostSaveRes != 99) {
-        pgfx_str(8, 164, gGhostSaveRes == 0 ? "SAVE OK" : "SAVE FAIL");
+        pgfx_str(8, 164, gGhostSaveRes != 0 ? "SAVE FAIL"
+                      : gGhostSaveMode == GHOST_SAVE_RECORD ? "NEW RECORD" : "SAVE OK");
         if (gGhostSaveRes != 0) pgfx_int(8 + 10 * PGFX_SP, 164, gGhostSaveRes);
     }
     if (gGhostLoadRes != 99) {

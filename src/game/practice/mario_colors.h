@@ -50,4 +50,10 @@ void mario_colors_set_preset(void); /* onChange of the PRESET cycle item */
 void mario_colors_touch(void);      /* onChange of manual edits -> CUSTOM label */
 void mario_colors_reset(void);      /* Z on the MARIO COLORS page -> vanilla */
 
+/* DX 1.1: saved CUSTOM look */
+#define MARIO_CUSTOM_BYTES 31
+void mario_custom_remember(void);
+void mario_custom_pack(u8 *out);
+void mario_custom_unpack(const u8 *in);
+
 #endif
