@@ -4,7 +4,8 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 
 ## v1.2.0 (not released yet)
 
-- **CAP IN HAND** is now **HOLD ITEM**: cap, star, 1UP, key or red coin (looks only)
+- **CAP IN HAND** is now **HOLD ITEM**: cap, star, 1UP, key, red coin,
+  baby penguin (CCM, SL) or Ukiki (TTM, HMC), looks only
 - New setting **CAP ON HEAD**: keep wearing the cap while Mario holds it
 - Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
   position (HOLP) did not update

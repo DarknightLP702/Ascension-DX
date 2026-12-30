@@ -391,10 +391,11 @@ static const char *const sMarioPresetLabels[] = {
     "CUSTOM", "LUIGI", "WARIO", "WALUIGI", "BLACK", "WHITE",
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
-static const char *const sHoldLabels[] = { "OFF", "CAP", "STAR", "1UP", "KEY", "RED COIN" };
+static const char *const sHoldLabels[] = { "OFF", "CAP", "STAR", "1UP", "KEY", "RED COIN",
+                                         "PENGUIN", "UKIKI" };
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 6, sHoldLabels, NULL, NULL, 0 },
+    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 8, sHoldLabels, NULL, NULL, 0 },
     { "CAP ON HEAD", STYPE_TOGGLE, &gPracticeCapOnHead, 0,0, 0, NULL, NULL, &gPracticeHoldItem, 1 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM

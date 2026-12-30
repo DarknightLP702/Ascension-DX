@@ -29,6 +29,8 @@
 #include "../../../include/dialog_ids.h"
 #include "../../../include/seq_ids.h"
 #include "../../../include/model_ids.h"
+#include "../../../actors/group6.h"            /* penguin animations */
+#include "../../../actors/group7.h"            /* ukiki animations */
 #include "../../../include/object_fields.h"
 #include "../../audio/external.h"
 #include "../level_update.h"
@@ -383,25 +385,60 @@ Gfx *geo_switch_mario_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *
 
 static struct Object sHoldDummy;   /* only the fields the renderer reads */
 
-/* model, scale, offset in the hand (quarter units) */
-static const struct { u8 model; f32 scale; s16 x, y, z; } sHoldModels[] = {
-    { MODEL_STAR,       0.40f, 220, 0, 90 },
-    { MODEL_1UP,        0.80f, 220, 0, 90 },
-    { MODEL_BOWSER_KEY, 0.25f, 220, 0, 90 },
-    { MODEL_RED_COIN,   0.70f, 220, 0, 90 },
+/* model, scale, offset from the right hand (quarter units: sideways, up,
+   forward), animation, and the two levels that load the model (0 = all) */
+static const struct {
+    u8 model;
+    f32 scale;
+    s16 x, y, z;
+    const struct Animation *const *anim;
+    u8 level1, level2;
+} sHoldModels[] = {
+    { MODEL_STAR,       0.35f, 20, 170,  40, NULL, 0, 0 },
+    { MODEL_1UP,        0.70f, 20, 110,  40, NULL, 0, 0 },
+    { MODEL_BOWSER_KEY, 0.22f, 20, 120,  40, NULL, 0, 0 },
+    { MODEL_RED_COIN,   0.60f, 20,  90,  40, NULL, 0, 0 },
+    { MODEL_PENGUIN,    0.30f, 20,  90,  40,
+      &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL },
+    { MODEL_UKIKI,      0.45f, 20,  90,  40,
+      &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC },
 };
+
+/* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
+   a level without that model */
+static s32 practice_hold_index(void) {
+    s32 i = gPracticeHoldItem - 2;
+
+    if (gMarioStates[0].heldObj != NULL || i < 0 || i >= (s32) ARRAY_COUNT(sHoldModels)) {
+        return -1;
+    }
+    if (sHoldModels[i].level1 != 0 && gCurrLevelNum != sHoldModels[i].level1
+        && gCurrLevelNum != sHoldModels[i].level2) {
+        return -1;
+    }
+    return i;
+}
 
 /* stands in for the hand's held-object node function */
 static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx) {
     struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
-    s32 i = gPracticeHoldItem - 2;
+    s32 i = practice_hold_index();
 
-    if (gMarioStates[0].heldObj == NULL && i >= 0 && i < (s32) ARRAY_COUNT(sHoldModels)) {
+    if (i >= 0) {
         /* never call the game's function here: in the HELD_OBJ pass it would
            overwrite the HOLP with the position of the decoration */
         if (callContext == GEO_CONTEXT_RENDER) {
-            sHoldDummy.header.gfx.sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
-            vec3f_set(sHoldDummy.header.gfx.scale, sHoldModels[i].scale, sHoldModels[i].scale,
+            struct GraphNodeObject *gfx = &sHoldDummy.header.gfx;
+
+            gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
+            if (sHoldModels[i].anim != NULL) {
+                gfx->node.flags = GRAPH_RENDER_ACTIVE | GRAPH_RENDER_HAS_ANIMATION;
+                geo_obj_init_animation(gfx, (struct Animation **) sHoldModels[i].anim);
+            } else {
+                gfx->node.flags = GRAPH_RENDER_ACTIVE;
+                gfx->animInfo.curAnim = NULL;
+            }
+            vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale,
                       sHoldModels[i].scale);
             vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
             node->objNode = &sHoldDummy;
@@ -434,6 +471,11 @@ static void practice_dx_after_objects(void) {
 
     if (gPracticeHoldItem >= 2 && gLoadedGraphNodes != NULL) {
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
+    }
+    /* carry it on the open hand instead of a fist */
+    if (practice_hold_index() >= 0 && m != NULL
+        && m->marioBodyState->handState == MARIO_HAND_FISTS) {
+        m->marioBodyState->handState = MARIO_HAND_OPEN;
     }
     if (gPracticeHoldItem == 1 && m != NULL && m->heldObj == NULL
         && (m->flags & MARIO_CAP_ON_HEAD)) {

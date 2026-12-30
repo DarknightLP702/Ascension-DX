@@ -26,7 +26,7 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 </table>
 
 ## New in DX
-- **HOLD ITEM** (cap, star, 1UP, key or red coin in Mario's hand) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **HOLD ITEM** (cap, star, 1UP, key or red coin in Mario's hand; baby penguin in CCM and SL, Ukiki in TTM and HMC) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
 - **PRESETS > CUSTOM** and your own Mario colours stay saved
