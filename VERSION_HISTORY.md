@@ -6,7 +6,8 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 
 - Fixed: the following pet could vanish after entering a sub-area, or start a level from its old path or inside Mario
 - **HUD > FPS** shows the frames drawn per second
-- **CUSTOMIZE > PETS > KEEP CAP**: Mario keeps his cap while the pet wears one
+- New menu **CUSTOMIZE > COSMETICS** (was PETS) with HOLD ITEM, PET ON MARIO, FOLLOW PET and PET CAP
+- **MARIO CAP TOO**: Mario keeps his cap while the pet wears one
 
 ## v1.2.1
 

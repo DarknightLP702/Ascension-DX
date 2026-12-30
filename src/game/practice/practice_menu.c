@@ -155,7 +155,7 @@ static s32 menu_rows_vis(void) {
 #define PAGE_EMBLEM       24   /* CUSTOMIZE > MARIO > ALPHA (cap letter) */
 #define PAGE_MISC_TIMER   25   /* TIMER > MISC TIMER (per-action event flash) */
 #define PAGE_GHOST_MISCT  26   /* GHOSTS > GHOST HUD > GMISCT (ghost events) */
-#define PAGE_PETS         28   /* CUSTOMIZE > PETS */
+#define PAGE_PETS         28   /* CUSTOMIZE > COSMETICS */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -395,11 +395,14 @@ static const char *const sMarioPresetLabels[] = {
     "CUSTOM", "LUIGI", "WARIO", "WALUIGI", "BLACK", "WHITE",
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
-static const char *const sHoldLabels[] = { "OFF", "CAP", "2 CAPS", "STAR", "1UP", "KEY", "RED COIN",
-                                         "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
+/* COSMETICS shows the one gPracticeHoldItem value as two rows, things and pets */
+static s32 sItemSel, sCarrySel;
+static const char *const sItemLabels[] = { "OFF", "CAP", "2 CAPS", "STAR", "1UP", "KEY", "RED COIN" };
+static const char *const sCarryLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
+static void item_changed(void)  { gPracticeHoldItem = sItemSel; }
+static void carry_changed(void) { gPracticeHoldItem = sCarrySel ? sCarrySel + 6 : 0; }
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 14, sHoldLabels, NULL, NULL, 0 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
@@ -485,7 +488,7 @@ static const SubItem sMenuCfgItems[] = {
 static const SubItem sMiscItems[] = {
 #if PRACTICE_ENABLE_MARIO_COLORS
     /* the former CUSTOMIZE > MARIO COLORS page, renamed to MARIO */
-    { "PETS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 },
+    { "COSMETICS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 },
     { "MARIO", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,   0 },
 #endif
     { "STARS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL, 0 },
@@ -560,9 +563,11 @@ static const SubItem sEmblemItems[] = {
 static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
 static const char *const sPetCapLabels[] = { "OFF", "HEAD", "BACK" };
 static const SubItem sPetItems[] = {
-    { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 8, sFollowLabels, NULL, NULL, 0 },
+    { "HOLD ITEM",    STYPE_CYCLE,  &sItemSel,   0,0, 7, sItemLabels,  NULL, NULL, 0, item_changed },
+    { "PET ON MARIO", STYPE_CYCLE,  &sCarrySel,  0,0, 8, sCarryLabels, NULL, NULL, 0, carry_changed },
+    { "FOLLOW PET",   STYPE_CYCLE,  &gPracticeFollower, 0,0, 8, sFollowLabels, NULL, NULL, 0 },
     { "PET CAP",   STYPE_CYCLE,  &gPracticeUkikiCap, 0,0, 3, sPetCapLabels, NULL, NULL, 0 },
-    { "  KEEP CAP", STYPE_TOGGLE, &gPracticeKeepCap, 0,0, 0, NULL,       NULL, &gPracticeUkikiCap, 1 },
+    { "  MARIO CAP TOO", STYPE_TOGGLE, &gPracticeKeepCap, 0,0, 0, NULL,       NULL, &gPracticeUkikiCap, 1 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
 
@@ -577,7 +582,7 @@ static const SubItem sCustomizeItems[] = {
    ,{ "STARS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL,   0 }
    ,{ "COINS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_COINS,     0 }
 #endif
-   ,{ "PETS",   STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,      0 }
+   ,{ "COSMETICS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,      0 }
 };
 #define N_CUSTOMIZE_ITEMS (s32)(sizeof(sCustomizeItems)/sizeof(sCustomizeItems[0]))
 
@@ -1321,6 +1326,9 @@ static void build_vis_list(void) {
     const SubItem *items;
     s32 count;
     s32 i;
+
+    sItemSel = gPracticeHoldItem <= 6 ? gPracticeHoldItem : 0;
+    sCarrySel = gPracticeHoldItem > 6 ? gPracticeHoldItem - 6 : 0;
 #if PRACTICE_ENABLE_GHOSTS
     /* GHOST HUD rows are visible only when the master GHOSTS toggle AND the
        GHOST HUD group toggle are both on (single-flag showWhen needs this
@@ -3330,7 +3338,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_ID_COLOR)         headStr = "INPUT DISPLAY";
     else if (sPage == PAGE_MUTE_SOUNDS)      headStr = "MUTE SOUNDS";
     else if (sPage == PAGE_MISC)             headStr = "COLORS";
-    else if (sPage == PAGE_PETS)             headStr = "PETS";
+    else if (sPage == PAGE_PETS)             headStr = "COSMETICS";
     else if (sPage == PAGE_STARCOL)          headStr = "STAR COLORS";
     else if (sPage == PAGE_COINS)            headStr = "COIN COLORS";
     else if (sPage == PAGE_COIN_Y)           headStr = "YELLOW COIN";

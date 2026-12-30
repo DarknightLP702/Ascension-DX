@@ -28,9 +28,9 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 ## Pets
 ![Ukiki, MIPS, Boo and the bat following Mario](docs/images/pets.jpg)
 
-Pick one under CUSTOMIZE > PETS > **FOLLOWER**. They are for looks only and work in every level.
+Pick one under CUSTOMIZE > COSMETICS > **FOLLOW PET**. They are for looks only and work in every level.
 
-| Pet | On foot | Mario flies | Mario swims | As HOLD ITEM |
+| Pet | On foot | Mario flies | Mario swims | Carried (PET ON MARIO) |
 |---|---|---|---|---|
 | Penguin | walks, slides on its belly on **B**, in the air and on slides | trails behind on its belly | swims behind | on the shoulder |
 | Ukiki | walks | clings to Mario's back | paddles along | on the shoulder |
@@ -40,7 +40,7 @@ Pick one under CUSTOMIZE > PETS > **FOLLOWER**. They are for looks only and work
 | Bat | flies beside Mario | flies | flies | in the hand |
 | Owl | flies | flies | flies | on the shoulder |
 
-**PET CAP** puts Mario's cap on the pet's head or back, in your cap colour.
+**PET CAP** puts Mario's cap on the pet's head or back, in your cap colour. With **MARIO CAP TOO** on, Mario keeps wearing his.
 
 ### Hotkeys
 Change pets and items without opening the menu:
@@ -61,9 +61,9 @@ Hold **Z** and press **Start** on the title screen. The menu, savestates, L-rese
 until you restart the game; pets and items still work. It is still a practice ROM, so not for leaderboard runs.
 
 ## New in DX
-- **HOLD ITEM** (cap, 2 caps, star, 1UP, key, red coin, penguin, Ukiki, MIPS, Boo, mole, bat or owl in Mario's hand, looks only) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **HOLD ITEM** (cap, 2 caps, star, 1UP, key or red coin in Mario's hand, looks only; CUSTOMIZE > COSMETICS) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
 - **Run mode** (hold Z + Start on the title screen): practice features off, pets and items by hotkey
-- [**Pets**](#pets) in every level (CUSTOMIZE > PETS): a follower that can wear Mario's cap, loaded from your own ROM
+- [**Pets**](#pets) in every level (CUSTOMIZE > COSMETICS): a follower that can wear Mario's cap, loaded from your own ROM
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
 - **PRESETS > CUSTOM** and your own Mario colours stay saved
