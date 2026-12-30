@@ -36,6 +36,7 @@
 #include "../game_init.h"
 #include "../area.h"
 #include "pets.h"
+#include "../../engine/surface_collision.h"   /* find_floor */
 #include "level_reset.h"   /* entry-cam apply */
 #include "../camera.h"
 #include "../sound_init.h"
@@ -697,12 +698,20 @@ static void practice_follower_update(void) {
         s32 move = moving ? PET_WALK : PET_STAND;
 
         if (sFollowers[i].pet == PET_PENGUIN) {
-            if ((gPlayer1Controller->buttonPressed & B_BUTTON) || m->action == ACT_DIVE
-                || m->action == ACT_DIVE_SLIDE) {
+            struct Surface *floor;
+            /* off the ground (jumping, falling, flying along Mario's path) */
+            s32 airborne = pos[1] - find_floor(pos[0], pos[1] + 60.0f, pos[2], &floor) > 40.0f;
+
+            if (gPlayer1Controller->buttonPressed & B_BUTTON) {
                 sSlide = 24;
             }
             if (sSlide > 0) {
                 sSlide--;
+                move = PET_SLIDE;
+            }
+            /* and whenever Mario dives or goes down a slide */
+            if (airborne || m->action == ACT_DIVE || m->action == ACT_DIVE_SLIDE
+                || (m->action & ACT_FLAG_BUTT_OR_STOMACH_SLIDE)) {
                 move = PET_SLIDE;
             }
         }
