@@ -50,6 +50,8 @@
 #include "../../engine/surface_load.h"          /* clear_dynamic_surfaces */
 #include "../../engine/math_util.h"             /* vec3f_set, vec3s_set */
 #include "../../engine/graph_node.h"            /* geo_reset_object_node */
+#include "../rendering_graph_node.h"          /* gCurGraphNodeObject */
+#include "../mario_misc.h"                     /* geo_mario_head_rotation */
 #include "../../../include/object_constants.h"  /* ACTIVE_FLAG_DEACTIVATED */
 #include "practice_main.h"
 #include "savestates.h"   /* cam_snapshot_apply + gCustomCam (CUSTOM warp camera) */
