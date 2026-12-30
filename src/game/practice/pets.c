@@ -61,13 +61,13 @@ static const struct CapFit {
     Vec3s joint;                  /* JOINT_AT: the animated part's translation */
     Vec3s pos, rot;               /* rot in degrees */
     f32 scale;
-} sCapFit[PET_COUNT] = {
-    [PET_PENGUIN] = { JOINT_AT,               { 0, 111, -19 }, { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },
-    [PET_UKIKI]   = { JOINT_NONE,             { 0, 0, 0 },     { 0, 0, 0 },   { 0, 0, 0 },     0.0f },
-    [PET_MIPS]    = { JOINT_AT,               { 64, 0, 0 },    { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },
-    [PET_BOO]     = { JOINT_SCALE,            { 0, 0, 0 },     { 0, 100, 0 }, { 0, 0, 0 },     1.0f },
-    [PET_MOLE]    = { JOINT_AT,               { 116, 0, 0 },   { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },
-    [PET_BAT]     = { JOINT_BILLBOARD_PARENT, { 0, 0, 0 },     { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },
+} sCapFit[PET_COUNT] = {   /* in PracticePet order */
+    { JOINT_AT,               { 0, 111, -19 }, { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_PENGUIN */
+    { JOINT_NONE,             { 0, 0, 0 },     { 0, 0, 0 },   { 0, 0, 0 },     0.0f },   /* PET_UKIKI */
+    { JOINT_AT,               { 64, 0, 0 },    { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_MIPS */
+    { JOINT_SCALE,            { 0, 0, 0 },     { 0, 100, 0 }, { 0, 0, 0 },     1.0f },   /* PET_BOO */
+    { JOINT_AT,               { 116, 0, 0 },   { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_MOLE */
+    { JOINT_BILLBOARD_PARENT, { 0, 0, 0 },     { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_BAT */
 };
 
 static struct PetSlot {
