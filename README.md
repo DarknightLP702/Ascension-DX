@@ -1,3 +1,5 @@
+![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.png)
+
 # Ascension DX v1.1.0
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
@@ -12,7 +14,15 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 - **Customize:** HUD, fonts, Mario colours and cap letter, presets that stay saved.
 - **JP and US**, for console and emulator.
 
-What 1.1 changes is listed in the [version history](VERSION_HISTORY.md).
+## New in DX
+- **CAP IN HAND** and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- Ghost save mode **RECORD**: saves only a new best time and never asks
+- **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
+- **PRESETS > CUSTOM** and your own Mario colours stay saved
+- **C-Up / C-Down** change numbers by 10
+- Fixes for spawning off to the side after an L-reset, lost autosaves and the **SAVE GHOST?** prompt
+
+All changes are in the [version history](VERSION_HISTORY.md).
 
 ## Quick start
 1. Download the ZIP of the [latest release](https://github.com/DarknightLP702/Ascension-DX/releases/latest) and extract it.
