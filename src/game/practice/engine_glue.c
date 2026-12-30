@@ -445,8 +445,9 @@ static s32 practice_hold_index(void) {
 /* stands in for the hand's held-object node function */
 extern s32 gPracticeUkikiCap;
 
-/* the key's model lies flat along +x; this turns it shaft down, flat side out */
-static struct GraphNodeRotation sKeyTurn;
+/* put around the model of the one decoration that is being drawn: the key lies
+   flat along +x and is turned shaft down, flat side out; the star spins */
+static struct GraphNodeRotation sHoldTurn;
 
 /* point the dummy object at decoration i */
 static void practice_fill_dummy(s32 i) {
@@ -461,14 +462,22 @@ static void practice_fill_dummy(s32 i) {
     } else {
         gfx->sharedChild = gLoadedGraphNodes[sHoldModels[i].model];
         gfx->animInfo.curAnim = NULL;
-        if (sHoldModels[i].model == MODEL_BOWSER_KEY && gfx->sharedChild != NULL) {
+        if ((sHoldModels[i].model == MODEL_BOWSER_KEY
+             || sHoldModels[i].model == MODEL_STAR) && gfx->sharedChild != NULL) {
             Vec3s turn;
 
-            vec3s_set(turn, 0, 0x4000, -0x4000);
-            init_graph_node_rotation(NULL, &sKeyTurn, LAYER_OPAQUE, NULL, turn);
+            if (sHoldModels[i].model == MODEL_STAR) {
+                /* whirls fast and wobbles */
+                vec3s_set(turn, (s16) (0x1400 * sins((u16) (gGlobalTimer * 0x0D00))),
+                          (s16) (gGlobalTimer * 0x1C00),
+                          (s16) (0x1400 * coss((u16) (gGlobalTimer * 0x0900))));
+            } else {
+                vec3s_set(turn, 0, 0x4000, -0x4000);
+            }
+            init_graph_node_rotation(NULL, &sHoldTurn, LAYER_OPAQUE, NULL, turn);
             /* only borrow the model as a child: its own links stay untouched */
-            sKeyTurn.node.children = gfx->sharedChild;
-            gfx->sharedChild = &sKeyTurn.node;
+            sHoldTurn.node.children = gfx->sharedChild;
+            gfx->sharedChild = &sHoldTurn.node;
         }
     }
     vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale, sHoldModels[i].scale);

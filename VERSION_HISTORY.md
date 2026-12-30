@@ -13,6 +13,7 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - New setting **FOLLOWER**: a penguin, Ukiki, MIPS, Boo, mole, bat or owl follows
   Mario's path (Boo floats, the mole hops, the bat flies beside him)
 - The following penguin slides on its belly on B, in the air and on slides
+- The held Power Star spins and wobbles
 - Followers flip along when Mario backflips or side flips
 - Followers stay on top of the ground on slopes and ledges; MIPS and the sliding
   penguin lean with the slope
