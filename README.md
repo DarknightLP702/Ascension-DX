@@ -26,7 +26,8 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 </table>
 
 ## New in DX
-- **HOLD ITEM** (cap, star, 1UP, key or red coin in Mario's hand; baby penguin in CCM and SL, Ukiki in TTM and HMC, MIPS in the castle), **PETS** (CUSTOMIZE > PETS: a penguin, Ukiki or MIPS walks behind Mario, in the same levels) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **HOLD ITEM** (cap, 2 caps, star, 1UP, key, red coin, penguin, Ukiki, MIPS, Boo, mole or bat in Mario's hand, looks only) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **Pets** in every level (CUSTOMIZE > PETS): a follower that can wear Mario's cap, loaded from your own ROM
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
 - **PRESETS > CUSTOM** and your own Mario colours stay saved

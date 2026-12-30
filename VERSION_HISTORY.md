@@ -4,15 +4,19 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 
 ## v1.2.0 (not released yet)
 
-- **CAP IN HAND** is now **HOLD ITEM**: cap, star, 1UP, key, red coin,
-  baby penguin (CCM, SL) Ukiki (TTM, HMC) or MIPS (castle), looks only
-- New setting **FOLLOWER**: a baby penguin, Ukiki or MIPS walks behind Mario
-- New page **CUSTOMIZE > PETS** with FOLLOWER and UKIKI CAP
-- New setting **UKIKI CAP**: the held or following Ukiki wears Mario's cap
-- HOLD ITEM > **2 CAPS**: a cap in the hand and one on the head
+- **CAP IN HAND** is now **HOLD ITEM**: cap, 2 caps, star, 1UP, key, red coin,
+  penguin, Ukiki, MIPS, Boo, mole or bat, looks only. A really carried object
+  (Bob-omb, box) stays visible; 1UP and red coin stay on the camera's side
+- New page **CUSTOMIZE > PETS** with FOLLOWER and PET CAP
+- New setting **FOLLOWER**: a penguin, Ukiki, MIPS, Boo, mole or bat follows
+  Mario's path (Boo floats, the mole hops, the bat flies beside him)
+- New setting **PET CAP**: the held or following pet wears Mario's cap on its
+  head or strapped to its back, in your cap colour; Mario goes without it
+- Pets appear in every level: only the chosen models are loaded from your own
+  ROM into Expansion RAM, the patch contains no extra game assets. Loading waits
+  while a ghost race or replay runs
 - Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
   position (HOLP) did not update
-
 - Spawn displacement: also cleared on ghost race/replay restarts and menu warps
   (not tested in Rainbow Ride yet)
 
