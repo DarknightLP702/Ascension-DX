@@ -691,6 +691,17 @@ static void practice_follower_update(void) {
         return;
     }
 
+    /* a new level or area, or a cleared object pool: the old path means nothing */
+    {
+        static s16 sLevel, sArea;
+
+        if (!follower_alive() || gCurrLevelNum != sLevel || gCurrAreaIndex != sArea) {
+            sLevel = gCurrLevelNum;
+            sArea = gCurrAreaIndex;
+            sCrumbCount = 0;
+        }
+    }
+
     /* drop a crumb whenever Mario has moved; start over after a warp */
     dx = m->pos[0] - sCrumb[sCrumbHead][0];
     dy = m->pos[1] - sCrumb[sCrumbHead][1];
@@ -700,6 +711,19 @@ static void practice_follower_update(void) {
         sCrumbCount = 1;
         sCrumbHead = 0;
         vec3f_set(sCrumb[0], m->pos[0], m->pos[1], m->pos[2]);
+        /* on the ground the follower starts behind Mario, not inside him */
+        if (!(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
+            f32 bx = m->pos[0] - FOLLOW_GAP * sins(m->faceAngle[1]);
+            f32 bz = m->pos[2] - FOLLOW_GAP * coss(m->faceAngle[1]);
+            f32 by = find_floor(bx, m->pos[1] + 60.0f, bz, &ground);
+
+            if (ground != NULL && by > m->pos[1] - 100.0f) {
+                vec3f_set(sCrumb[0], bx, by, bz);
+                sCrumbHead = 1;
+                sCrumbCount = 2;
+                vec3f_set(sCrumb[1], m->pos[0], m->pos[1], m->pos[2]);
+            }
+        }
     } else if (d > 8.0f * 8.0f) {
         sCrumbHead = (sCrumbHead + 1) % FOLLOW_CRUMBS;
         vec3f_set(sCrumb[sCrumbHead], m->pos[0], m->pos[1], m->pos[2]);
@@ -734,6 +758,9 @@ static void practice_follower_update(void) {
         sFollowObj->oHealth = FOLLOW_MARK;
     }
     o = sFollowObj;
+    /* only objects of the current area are drawn: go along with Mario */
+    o->header.gfx.areaIndex = m->marioObj->header.gfx.areaIndex;
+    o->header.gfx.activeAreaIndex = m->marioObj->header.gfx.activeAreaIndex;
     if (sFollowers[i].beside) {
         /* off Mario's right shoulder, easing after him so turns look like flying */
         s16 yaw = m->faceAngle[1];

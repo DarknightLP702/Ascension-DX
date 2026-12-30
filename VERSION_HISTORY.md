@@ -2,6 +2,12 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.2
+
+- Fixed: the following pet could vanish after entering a sub-area, or start a level from its old path or inside Mario
+- **HUD > FPS** shows the frames drawn per second
+- **CUSTOMIZE > PETS > KEEP CAP**: Mario keeps his cap while the pet wears one
+
 ## v1.2.1
 
 - **GHOSTS > ONLINE** is hidden: there is no server behind it at the moment
