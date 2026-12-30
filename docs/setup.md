@@ -13,8 +13,9 @@ Use a patch from the `Patches/EMU` folder.
 | Counter Factor | 1 |
 
 ### Ghost Bridge
-Saving ghosts and settings on the emulator needs Louis' **Ghost Bridge** plugin. It comes with Louis' Ascension
-download, not with Ascension DX. Install it as its `INSTALL.txt` says.
+Saving ghosts and settings on the emulator needs Louis' **Ghost Bridge** plugin. It is in the release ZIP, with
+Louis' permission: install it as `GhostBridge_DLL/INSTALL.txt` says. For online ghosts, run
+`Ascension-Ghost-Bridge/ghost-bridge.exe`. Already installed? Keep it.
 
 ### Ghost Pager
 The Ghost Bridge lists at most 64 ghosts. Ghost Pager shows all of them. With Project64 closed, in the `Plugin` folder:

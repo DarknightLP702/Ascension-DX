@@ -45,7 +45,8 @@ Use `VERSION=us` for the US ROM. The result is in `build/<version>/` (emulator b
 toolchain is the one of the [sm64 decompilation](https://github.com/n64decomp/sm64). The practice code is in
 [`src/game/practice/`](src/game/practice).
 
-The Ghost Bridge and the online server are Louis' and not part of this repository.
+The Ghost Bridge (in the release ZIP, with permission) and the online server are Louis'. Their source is not part of
+this repository.
 
 ## Credits
 - Louis ([csx-ally](https://github.com/csx-ally)) for Ascension and the Ghost Bridge
