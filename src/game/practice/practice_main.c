@@ -1188,6 +1188,10 @@ static s32 practice_hud_idle(void) {
        they must NOT wake the pgfx render path (that was a full per-frame render-
        stack activation for nothing, e.g. the lag→lives counter's hidden cost). */
     if (gValAngleOn | gValDustOn | gValCustomOn | gValWkOn | gValPosOn) return 0;
+    {
+        extern s32 gValFpsOn;
+        if (gValFpsOn) return 0;
+    }
     if (gValFSpeedOn && gValFSpeedBind == VAL_BIND_SCREEN) return 0;
     if (gValVSpeedOn && gValVSpeedBind == VAL_BIND_SCREEN) return 0;
     if (gValLagOn    && gValLagBind    == VAL_BIND_SCREEN) return 0;

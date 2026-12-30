@@ -615,7 +615,7 @@ static void practice_hook_hands(struct GraphNode *first) {
 /* FOLLOWER (looks only): a creature that walks Mario's path a few steps behind,
    like the partner in the Pokemon games. It is a plain static object: no
    collision, no interaction. It does take one object slot while it is on. */
-extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
+extern s32 gPracticeFollower, gPracticeUkikiCap, gPracticeKeepCap;   /* practice_menu.c */
 
 #define FOLLOW_MARK   0x464F4C57
 #define FOLLOW_CRUMBS 64
@@ -899,8 +899,8 @@ static void practice_dx_after_objects(void) {
         gPracticeUkikiCap);
     practice_follower_update();
     /* PET CAP: while a pet is around (held or following), it wears the cap and
-       Mario goes without (looks only) */
-    if (gPracticeUkikiCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
+       Mario goes without unless KEEP CAP is on (looks only) */
+    if (gPracticeUkikiCap && !gPracticeKeepCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
         && (follower_alive()
             || (practice_hold_index() >= 0 && sHoldModels[practice_hold_index()].pet >= 0))) {
         m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;

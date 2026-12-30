@@ -343,6 +343,7 @@ static const SubItem sHudItems[] = {
 #endif
 #if PRACTICE_ENABLE_VALUES
     { "WK DISPLAY", STYPE_TOGGLE, &gValWkOn,             0,0, 0, NULL, NULL, NULL, 0 },
+    { "FPS",        STYPE_TOGGLE, &gValFpsOn,      0,0, 0, NULL,           NULL, NULL, 0 },
     { "DUST",       STYPE_TOGGLE, &gValDustOn,     0,0, 0, NULL,           NULL, NULL, 0 },
     { "LAG FRAMES", STYPE_CYCLE,  &gValLagSel,     0,0, 3, sValSlotLabels, NULL, NULL, 0, values_sel_lag },
     { "FSPEED",     STYPE_CYCLE,  &gValFSpeedSel,  0,0, 3, sValSlotLabels, NULL, NULL, 0, values_sel_fspeed },
@@ -375,6 +376,7 @@ static const SubItem sHudItems[] = {
 s32 gPracticeHoldItem = 0;    /* what Mario carries (looks only), see sHoldLabels */
 s32 gPracticeFollower = 0;    /* who walks behind Mario (looks only) */
 s32 gPracticeUkikiCap = 0;    /* a held or following pet wears the cap */
+s32 gPracticeKeepCap = 0;     /* ... and Mario keeps his own on */
 s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
 
 /* Switching it off takes the jump away again right away. */
@@ -560,6 +562,7 @@ static const char *const sPetCapLabels[] = { "OFF", "HEAD", "BACK" };
 static const SubItem sPetItems[] = {
     { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 8, sFollowLabels, NULL, NULL, 0 },
     { "PET CAP",   STYPE_CYCLE,  &gPracticeUkikiCap, 0,0, 3, sPetCapLabels, NULL, NULL, 0 },
+    { "  KEEP CAP", STYPE_TOGGLE, &gPracticeKeepCap, 0,0, 0, NULL,       NULL, &gPracticeUkikiCap, 1 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
 
