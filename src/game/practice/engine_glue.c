@@ -385,10 +385,10 @@ static struct Object sHoldDummy;   /* only the fields the renderer reads */
 
 /* model, scale, offset in the hand (quarter units) */
 static const struct { u8 model; f32 scale; s16 x, y, z; } sHoldModels[] = {
-    { MODEL_STAR,       0.30f, 200, 0, 40 },
-    { MODEL_1UP,        0.70f, 200, 0, 40 },
-    { MODEL_BOWSER_KEY, 0.20f, 200, 0, 40 },
-    { MODEL_RED_COIN,   0.60f, 200, 0, 40 },
+    { MODEL_STAR,       0.40f, 220, 0, 90 },
+    { MODEL_1UP,        0.80f, 220, 0, 90 },
+    { MODEL_BOWSER_KEY, 0.25f, 220, 0, 90 },
+    { MODEL_RED_COIN,   0.70f, 220, 0, 90 },
 };
 
 /* stands in for the hand's held-object node function */
