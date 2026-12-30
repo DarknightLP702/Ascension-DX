@@ -556,9 +556,10 @@ static const SubItem sEmblemItems[] = {
 
 /* COLORS submenu removed — MARIO/STARS/COINS/HUD now live directly here. */
 static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT" };
+static const char *const sPetCapLabels[] = { "OFF", "HEAD", "BACK" };
 static const SubItem sPetItems[] = {
     { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 7, sFollowLabels, NULL, NULL, 0 },
-    { "PET CAP",   STYPE_TOGGLE, &gPracticeUkikiCap, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "PET CAP",   STYPE_CYCLE,  &gPracticeUkikiCap, 0,0, 3, sPetCapLabels, NULL, NULL, 0 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
 

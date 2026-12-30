@@ -353,7 +353,8 @@ static void pset_unpack(const u8 *buf) {
     gPracticeStarJump  = buf[n++] == 1;
     gPracticeFollower  = buf[n++];
     if (gPracticeFollower > 6) gPracticeFollower = 0;
-    gPracticeUkikiCap  = buf[n++] == 1;
+    gPracticeUkikiCap  = buf[n++];
+    if (gPracticeUkikiCap > 2) gPracticeUkikiCap = 0;
 
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the

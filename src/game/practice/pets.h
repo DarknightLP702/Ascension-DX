@@ -9,8 +9,10 @@
 
 enum PracticePet { PET_PENGUIN, PET_UKIKI, PET_MIPS, PET_BOO, PET_MOLE, PET_BAT, PET_COUNT };
 
+enum PetCap { PET_CAP_OFF, PET_CAP_HEAD, PET_CAP_BACK };
+
 /* once per frame: the pet wanted in the hand and the one following, -1 = none */
-void practice_pets_update(s32 handPet, s32 followPet, s32 cap);   /* cap: wear it */
+void practice_pets_update(s32 handPet, s32 followPet, s32 cap);   /* cap: enum PetCap */
 struct GraphNode *practice_pet_node(s32 pet);     /* NULL while it is not loaded */
 void practice_pet_animate(struct GraphNodeObject *gfx, s32 pet, s32 moving);
 

@@ -464,7 +464,7 @@ static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *m
                 vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
             }
             sHoldDummy.oOpacity = 255;
-            sHoldDummy.oAnimState = (gPracticeUkikiCap && pet == PET_UKIKI)
+            sHoldDummy.oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && pet == PET_UKIKI)
                                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
             node->objNode = &sHoldDummy;
         }
@@ -585,7 +585,7 @@ static void practice_follower_update(void) {
         sFollowObj->oHealth = FOLLOW_MARK;
     }
     o = sFollowObj;
-    o->oAnimState = (gPracticeUkikiCap && sFollowers[i].pet == PET_UKIKI)
+    o->oAnimState = (gPracticeUkikiCap == PET_CAP_HEAD && sFollowers[i].pet == PET_UKIKI)
                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
     o->oOpacity = 255;
     o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);

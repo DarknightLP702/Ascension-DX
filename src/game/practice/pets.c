@@ -55,6 +55,16 @@ struct PetDef {
 
 /* where the cap sits: in the space of the joint found by `by`, placed, turned
    and scaled. Ukiki brings its own cap (anim state), so it has none here. */
+/* strapped to the back: {height, how far behind} from the model's root part */
+static const s16 sCapBack[PET_COUNT][2] = {   /* in PracticePet order */
+    {  60,  90 },   /* penguin */
+    { 110,  80 },   /* Ukiki */
+    {  80,  70 },   /* MIPS */
+    {   0,  95 },   /* Boo */
+    {  90, 110 },   /* mole */
+    {   0,  60 },   /* bat */
+};
+
 enum CapJoint { JOINT_NONE, JOINT_AT, JOINT_SCALE, JOINT_BILLBOARD_PARENT };
 static const struct CapFit {
     u8 by;
@@ -74,7 +84,7 @@ static struct PetSlot {
     s32 pet;                      /* loaded pet + 1, 0 = empty */
     s32 wait;
     struct GraphNode *node;
-    struct GraphNode *cap;        /* hidden unless the cap is worn */
+    struct GraphNode *cap, *capBack;   /* hidden unless worn there */
     struct Animation *anim[2];    /* idle, walk */
     /* copied cap lights, so they can follow Mario's cap colour */
     struct { u8 *col; u8 shade; } capLight[CAP_LIGHTS_MAX];
@@ -87,7 +97,8 @@ static struct PetSlot *sSlot;
 static u8 *sNext, *sEnd;
 static u8 sSeg, sFailed;
 static const struct CapFit *sFit;
-static struct GraphNode *sHead;
+static struct GraphNode *sHead, *sRoot, *sScale;
+static s32 sPet;
 
 /* what has been copied already for the model being loaded */
 static struct { u32 src, size; u8 *dst; } sSeen[SEEN_MAX];
@@ -243,6 +254,8 @@ static void copy_tree(struct GraphNode *first) {
 
     if (first == NULL) return;
     do {
+        if (sRoot == NULL && n->type == GRAPH_NODE_TYPE_ANIMATED_PART) sRoot = n;
+        if (sScale == NULL && n->type == GRAPH_NODE_TYPE_SCALE) sScale = n;
         if (sHead == NULL) {
             struct GraphNodeAnimatedPart *part = (struct GraphNodeAnimatedPart *) n;
 
@@ -281,26 +294,40 @@ static void copy_tree(struct GraphNode *first) {
     } while (n != first);
 }
 
-static void add_cap(struct PetSlot *slot, struct AllocOnlyPool *pool) {
+/* a cap below `joint`, placed, turned (degrees) and scaled */
+static struct GraphNode *hang_cap(struct AllocOnlyPool *pool, struct GraphNode *joint,
+                                  void *dl, const Vec3s at, const Vec3s turn, f32 scale) {
     struct GraphNodeTranslationRotation *place;
     struct GraphNodeScale *size;
     Vec3s pos, rot;
-    void *dl;
     s32 i;
 
-    slot->cap = NULL;
-    if (sHead == NULL) return;
+    if (joint == NULL) return NULL;
     for (i = 0; i < 3; i++) {
-        pos[i] = sFit->pos[i];
-        rot[i] = sFit->rot[i] * 0x10000 / 360;
+        pos[i] = at[i];
+        rot[i] = turn[i] * 0x10000 / 360;
     }
-    dl = (void *) copy_dl((u32) mario_cap_seg3_dl_03022F48);
     place = init_graph_node_translation_rotation(pool, NULL, LAYER_OPAQUE, NULL, pos, rot);
-    size = init_graph_node_scale(pool, NULL, LAYER_OPAQUE, dl, sFit->scale);
-    if (place == NULL || size == NULL) return;
+    size = init_graph_node_scale(pool, NULL, LAYER_OPAQUE, dl, scale);
+    if (place == NULL || size == NULL) return NULL;
     geo_add_child(&place->node, &size->node);
-    geo_add_child(sHead, &place->node);
-    slot->cap = &place->node;
+    geo_add_child(joint, &place->node);
+    place->node.flags &= ~GRAPH_RENDER_ACTIVE;
+    return &place->node;
+}
+
+static void add_cap(struct PetSlot *slot, struct AllocOnlyPool *pool) {
+    void *dl = (void *) copy_dl((u32) mario_cap_seg3_dl_03022F48);
+    Vec3s at, turn;
+
+    slot->cap = hang_cap(pool, sHead, dl, sFit->pos, sFit->rot, sFit->scale);
+    at[0] = 0;
+    at[1] = sCapBack[sPet][0];
+    at[2] = -sCapBack[sPet][1];
+    turn[0] = -90;                    /* top of the cap facing backwards */
+    turn[1] = turn[2] = 0;
+    /* Boo has no animated parts */
+    slot->capBack = hang_cap(pool, sRoot != NULL ? sRoot : sScale, dl, at, turn, 0.9f);
 }
 
 static struct Animation *copy_anim(const void *table, s32 index) {
@@ -345,7 +372,7 @@ static void load_pet(struct PetSlot *slot, const struct PetDef *def) {
 
     sSlot = slot;
     sSeg = def->seg;
-    sHead = NULL;
+    sHead = sRoot = sScale = NULL;
     sSeenCount = 0;
     sFailed = FALSE;
     sNext = (u8 *) PET_POOL + (slot - sSlots) * PET_SLOT_SIZE;
@@ -391,6 +418,7 @@ static void load_into(struct PetSlot *slot, s32 pet) {
 #undef ROM
 
     sFit = &sCapFit[pet];
+    sPet = pet;
     load_pet(slot, &defs[pet]);
 }
 
@@ -438,13 +466,19 @@ static void update_cap_color(struct PetSlot *slot) {
     }
 }
 
-static void show_cap(struct PetSlot *slot, s32 cap) {
-    if (slot->pet == 0 || slot->cap == NULL) return;
-    if (cap) {
-        slot->cap->flags |= GRAPH_RENDER_ACTIVE;
+static void show(struct GraphNode *node, s32 visible) {
+    if (node == NULL) return;
+    if (visible) {
+        node->flags |= GRAPH_RENDER_ACTIVE;
     } else {
-        slot->cap->flags &= ~GRAPH_RENDER_ACTIVE;
+        node->flags &= ~GRAPH_RENDER_ACTIVE;
     }
+}
+
+static void show_cap(struct PetSlot *slot, s32 cap) {
+    if (slot->pet == 0 || slot->node == NULL) return;
+    show(slot->cap, cap == PET_CAP_HEAD);
+    show(slot->capBack, cap == PET_CAP_BACK);
 }
 
 void practice_pets_update(s32 handPet, s32 followPet, s32 cap) {
