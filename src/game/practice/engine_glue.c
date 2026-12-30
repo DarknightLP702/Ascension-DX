@@ -636,6 +636,7 @@ static void practice_follower_update(void) {
     f32 pos[3], prev[3], dx, dy, dz, d;
     struct Object *o;
     s32 move;
+    s16 roll;
     s16 pitch;
 
     if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
@@ -784,8 +785,30 @@ static void practice_follower_update(void) {
         }
     }
     o->oPosY = pos[1];
+    roll = 0;
+    {
+        /* Mario backflips or side flips: the follower does one too */
+        static s16 sFlip, sFlipSide;
+        static u32 sLastAction;
+
+        if (m->action != sLastAction
+            && (m->action == ACT_BACKFLIP || m->action == ACT_SIDE_FLIP)) {
+            sFlip = 20;
+            sFlipSide = (m->action == ACT_SIDE_FLIP);
+        }
+        sLastAction = m->action;
+        if (sFlip > 0) {
+            s32 done = 20 - --sFlip;                /* 1..20 */
+            s16 turn = (s16) (done * 0x10000 / 20);
+            f32 half = 40.0f * sFollowers[i].scale; /* turn about the middle */
+
+            pos[1] += 6.0f * done * (20 - done) / 5.0f + half * (1.0f - coss(turn));
+            if (sFlipSide) roll = turn;
+            else pitch = -turn;
+        }
+    }
     vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
-    vec3s_set(o->header.gfx.angle, pitch, o->oFaceAngleYaw, 0);
+    vec3s_set(o->header.gfx.angle, pitch, o->oFaceAngleYaw, roll);
     vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
               sFollowers[i].scale);
 }
