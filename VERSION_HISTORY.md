@@ -7,6 +7,8 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - **CAP IN HAND** is now **HOLD ITEM**: cap, 2 caps, star, 1UP, key, red coin,
   penguin, Ukiki, MIPS, Boo, mole or bat, looks only. A really carried object
   (Bob-omb, box) stays visible; 1UP and red coin stay on the camera's side
+- As a hold item the small penguin, Ukiki and MIPS sit on Mario's shoulder and
+  the mole on his head; the key is gripped like the cap
 - New page **CUSTOMIZE > PETS** with FOLLOWER and PET CAP
 - New setting **FOLLOWER**: a penguin, Ukiki, MIPS, Boo, mole or bat follows
   Mario's path (Boo floats, the mole hops, the bat flies beside him)
