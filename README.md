@@ -1,6 +1,6 @@
 ![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
-# Ascension DX v1.2.3
+# Ascension DX v1.2.4
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
 [Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
@@ -32,7 +32,7 @@ Pick one under CUSTOMIZE > PETS AND ITEMS > **FOLLOW PET**. They are for looks o
 
 | Pet | On foot | Mario flies | Mario swims | Carried (PET ON MARIO) |
 |---|---|---|---|---|
-| Penguin | walks, slides on its belly on **B**, in the air and on slides | trails behind on its belly | swims behind | on the shoulder |
+| Penguin | walks, slides on its belly on **B**, in the air, on slides and while Mario rides a shell | trails behind on its belly | swims behind | on the shoulder |
 | Ukiki | walks | clings to Mario's back | paddles along | on the shoulder |
 | MIPS | hops | clings to Mario's back | clings to Mario's back | on the shoulder |
 | Boo | floats | floats | floats | in the hand |

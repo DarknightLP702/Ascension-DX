@@ -812,9 +812,9 @@ static void practice_follower_update(void) {
                 sSlide--;
                 move = PET_SLIDE;
             }
-            /* and whenever Mario dives or goes down a slide */
+            /* and whenever Mario dives, goes down a slide or rides a shell */
             if (airborne || (m->action & ACT_FLAG_SWIMMING) || m->action == ACT_DIVE || m->action == ACT_DIVE_SLIDE
-                || (m->action & ACT_FLAG_BUTT_OR_STOMACH_SLIDE)) {
+                || (m->action & (ACT_FLAG_BUTT_OR_STOMACH_SLIDE | ACT_FLAG_RIDING_SHELL))) {
                 move = PET_SLIDE;
             }
         }
