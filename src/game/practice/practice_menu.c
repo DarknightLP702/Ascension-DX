@@ -373,6 +373,7 @@ static const SubItem sHudItems[] = {
 /* MARIO page extras (saved in practice_settings.c). */
 s32 gPracticeHoldItem = 0;    /* what Mario carries (looks only), see sHoldLabels */
 s32 gPracticeFollower = 0;    /* who walks behind Mario (looks only) */
+s32 gPracticeUkikiCap = 0;    /* a held or following Ukiki wears the cap */
 s32 gPracticeCapOnHead = 0;   /* HOLD ITEM = CAP: wear a cap as well */
 s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
 
@@ -400,6 +401,7 @@ static const SubItem sMarioItems[] = {
     { "HOLD ITEM",   STYPE_CYCLE,  &gPracticeHoldItem,  0,0, 9, sHoldLabels, NULL, NULL, 0 },
     { "CAP ON HEAD", STYPE_TOGGLE, &gPracticeCapOnHead, 0,0, 0, NULL, NULL, &gPracticeHoldItem, 1 },
     { "FOLLOWER",    STYPE_CYCLE,  &gPracticeFollower,  0,0, 4, sFollowLabels, NULL, NULL, 0 },
+    { "UKIKI CAP",   STYPE_TOGGLE, &gPracticeUkikiCap,  0,0, 0, NULL, NULL, NULL, 0 },
     { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */

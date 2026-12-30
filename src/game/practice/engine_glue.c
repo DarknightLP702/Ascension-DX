@@ -403,16 +403,16 @@ static const struct {
     const struct Animation *const *anim;
     u8 level1, level2, fist;   /* fist: flat sprites only show with it */
 } sHoldModels[] = {
-    { MODEL_STAR,       0.35f, -130,  40, 90, NULL, 0, 0 },
+    { MODEL_STAR,       0.35f, -130,  40, 90, NULL, 0, 0, 0 },
     { MODEL_1UP,        0.70f,  220,   0,  90, NULL, 0, 0, 1 },
-    { MODEL_BOWSER_KEY, 0.16f, -130,  20, 90, NULL, 0, 0 },
+    { MODEL_BOWSER_KEY, 0.16f, -130,  20, 90, NULL, 0, 0, 0 },
     { MODEL_RED_COIN,   0.70f,  220,   0,  90, NULL, 0, 0, 1 },
     { MODEL_PENGUIN,    0.30f, -110, -20, 110,
-      &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL },
+      &penguin_seg5_anims_05008B74[PENGUIN_ANIM_IDLE], LEVEL_CCM, LEVEL_SL, 0 },
     { MODEL_UKIKI,      0.45f, -110, -20, 110,
-      &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC },
+      &ukiki_seg5_anims_05015784[UKIKI_ANIM_ITCH], LEVEL_TTM, LEVEL_HMC, 0 },
     { MODEL_MIPS,       0.45f, -110, -20, 110,
-      &mips_seg6_anims_06015634[0], LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS },
+      &mips_seg6_anims_06015634[0], LEVEL_CASTLE, LEVEL_CASTLE_GROUNDS, 0 },
 };
 
 /* the decoration to draw, or -1: nothing chosen, a real object in the hand, or
@@ -431,6 +431,8 @@ static s32 practice_hold_index(void) {
 }
 
 /* stands in for the hand's held-object node function */
+extern s32 gPracticeUkikiCap;
+
 static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *mtx) {
     struct GraphNodeHeldObject *node = (struct GraphNodeHeldObject *) b;
     s32 i = practice_hold_index();
@@ -452,6 +454,8 @@ static Gfx *practice_hand_grab_pos(s32 callContext, struct GraphNode *b, Mat4 *m
             vec3f_set(gfx->scale, sHoldModels[i].scale, sHoldModels[i].scale,
                       sHoldModels[i].scale);
             vec3s_set(node->translation, sHoldModels[i].x, sHoldModels[i].y, sHoldModels[i].z);
+            sHoldDummy.oAnimState = (gPracticeUkikiCap && sHoldModels[i].model == MODEL_UKIKI)
+                                    ? UKIKI_ANIM_STATE_CAP_ON : 0;
             node->objNode = &sHoldDummy;
         }
         return NULL;
@@ -480,7 +484,7 @@ static void practice_hook_hands(struct GraphNode *first) {
 /* FOLLOWER (looks only): a creature that walks Mario's path a few steps behind,
    like the partner in the Pokemon games. It is a plain static object: no
    collision, no interaction. It does take one object slot while it is on. */
-extern s32 gPracticeFollower;   /* practice_menu.c */
+extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
 
 #define FOLLOW_MARK   0x464F4C57
 #define FOLLOW_CRUMBS 64
@@ -506,7 +510,7 @@ static s32 sCrumbHead, sCrumbCount;
 static s32 follower_alive(void) {
     return sFollowObj != NULL && sFollowObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
            && sFollowObj->behavior == segmented_to_virtual(bhvStaticObject)
-           && sFollowObj->oBehParams == FOLLOW_MARK;
+           && sFollowObj->oHealth == FOLLOW_MARK;
 }
 
 static void practice_follower_update(void) {
@@ -566,9 +570,11 @@ static void practice_follower_update(void) {
     if (!follower_alive()) {
         sFollowObj = spawn_object(m->marioObj, sFollowers[i].model, bhvStaticObject);
         if (sFollowObj == NULL) return;
-        sFollowObj->oBehParams = FOLLOW_MARK;
+        sFollowObj->oHealth = FOLLOW_MARK;
     }
     o = sFollowObj;
+    o->oAnimState = (gPracticeUkikiCap && sFollowers[i].model == MODEL_UKIKI)
+                    ? UKIKI_ANIM_STATE_CAP_ON : 0;
     o->header.gfx.sharedChild = gLoadedGraphNodes[sFollowers[i].model];
     geo_obj_init_animation(&o->header.gfx, (struct Animation **)
         &sFollowers[i].anims[moving ? sFollowers[i].walk : sFollowers[i].idle]);
@@ -586,6 +592,14 @@ static void practice_dx_after_objects(void) {
     struct MarioState *m = gMarioState;
 
     practice_follower_update();
+    /* UKIKI CAP: while a Ukiki is around (held or following), it wears the cap
+       and Mario goes without (looks only) */
+    if (gPracticeUkikiCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
+        && ((gPracticeFollower == 2 && follower_alive())
+            || (practice_hold_index() >= 0
+                && sHoldModels[practice_hold_index()].model == MODEL_UKIKI))) {
+        m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;
+    }
 
     if (gPracticeHoldItem >= 2 && gLoadedGraphNodes != NULL) {
         practice_hook_hands(gLoadedGraphNodes[MODEL_MARIO]);
