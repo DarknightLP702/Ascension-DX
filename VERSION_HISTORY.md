@@ -2,7 +2,10 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
-## v1.2.0 (not released yet)
+## v1.2.0 – Pets Update
+
+Played during development with the JP emulator patch in Project64 1.6; the US console patch was tried in an emulator. Nothing in this
+version has been tested on a real N64.
 
 - **CAP IN HAND** is now **HOLD ITEM**: cap, 2 caps, star, 1UP, key, red coin,
   penguin, Ukiki, MIPS, Boo, mole, bat or owl, looks only. A really carried object
@@ -31,6 +34,8 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - Pets appear in every level: only the chosen models are loaded from your own
   ROM into Expansion RAM, the patch contains no extra game assets. Loading waits
   while a ghost race or replay runs
+- Pets and items cost little time: 0.02 to 0.06 ms of game logic per frame, plus up to 1.7 ms for drawing
+  the most detailed ones (measured in an emulator). Choosing a pet can drop a frame or two while it loads
 - Fixed: with CAP IN HAND, a carried Bob-omb or box was invisible and the throw
   position (HOLP) did not update
 - Spawn displacement: also cleared on ghost race/replay restarts and menu warps
