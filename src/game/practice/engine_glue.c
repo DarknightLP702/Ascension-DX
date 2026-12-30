@@ -640,6 +640,7 @@ static const struct {
 static struct Object *sFollowObj;
 static f32 sCrumb[FOLLOW_CRUMBS][3];
 static s32 sCrumbHead, sCrumbCount;
+static s32 sPlaced;     /* the follower has its start spot behind Mario */
 
 static s32 follower_alive(void) {
     return sFollowObj != NULL && sFollowObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
@@ -711,24 +712,28 @@ static void practice_follower_update(void) {
         sCrumbCount = 1;
         sCrumbHead = 0;
         vec3f_set(sCrumb[0], m->pos[0], m->pos[1], m->pos[2]);
-        /* on the ground the follower starts behind Mario, not inside him */
-        if (!(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
-            f32 bx = m->pos[0] - FOLLOW_GAP * sins(m->faceAngle[1]);
-            f32 bz = m->pos[2] - FOLLOW_GAP * coss(m->faceAngle[1]);
-            f32 by = find_floor(bx, m->pos[1] + 60.0f, bz, &ground);
-
-            if (ground != NULL && by > m->pos[1] - 100.0f) {
-                vec3f_set(sCrumb[0], bx, by, bz);
-                sCrumbHead = 1;
-                sCrumbCount = 2;
-                vec3f_set(sCrumb[1], m->pos[0], m->pos[1], m->pos[2]);
-            }
-        }
+        sPlaced = FALSE;
     } else if (d > 8.0f * 8.0f) {
         sCrumbHead = (sCrumbHead + 1) % FOLLOW_CRUMBS;
         vec3f_set(sCrumb[sCrumbHead], m->pos[0], m->pos[1], m->pos[2]);
         if (sCrumbCount < FOLLOW_CRUMBS) sCrumbCount++;
         moving = TRUE;
+    }
+
+    /* The first time Mario is on the ground (he drops into most levels) the
+       follower starts behind him, not inside him */
+    if (!sPlaced && !(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
+        f32 bx = m->pos[0] - FOLLOW_GAP * sins(m->faceAngle[1]);
+        f32 bz = m->pos[2] - FOLLOW_GAP * coss(m->faceAngle[1]);
+        f32 by = find_floor(bx, m->pos[1] + 60.0f, bz, &ground);
+
+        sPlaced = TRUE;
+        if (ground != NULL && by > m->pos[1] - 100.0f) {
+            vec3f_set(sCrumb[0], bx, by, bz);
+            vec3f_set(sCrumb[1], m->pos[0], m->pos[1], m->pos[2]);
+            sCrumbHead = 1;
+            sCrumbCount = 2;
+        }
     }
 
     /* walk back along the path until the gap is used up */
