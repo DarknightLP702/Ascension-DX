@@ -46,6 +46,7 @@
 #include "../object_list_processor.h"
 #include "../spawn_object.h"                    /* init_free_object_list, clear_object_lists */
 #include "../../engine/surface_load.h"          /* clear_dynamic_surfaces */
+#include "../../engine/math_util.h"             /* vec3f_set, vec3s_set */
 #include "../../engine/graph_node.h"            /* geo_reset_object_node */
 #include "../../../include/object_constants.h"  /* ACTIVE_FLAG_DEACTIVATED */
 #include "practice_main.h"
