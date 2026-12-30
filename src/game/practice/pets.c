@@ -60,7 +60,7 @@ static const s16 sCapBack[PET_COUNT][2] = {   /* in PracticePet order */
     {  60,  90 },   /* penguin */
     { 110,  80 },   /* Ukiki */
     {  80,  70 },   /* MIPS */
-    {   0,  95 },   /* Boo */
+    {  55, 100 },   /* Boo: above the tail */
     {  90, 110 },   /* mole */
     {   0,  60 },   /* bat */
 };
