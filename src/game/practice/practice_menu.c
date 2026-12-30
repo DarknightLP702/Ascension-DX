@@ -155,7 +155,7 @@ static s32 menu_rows_vis(void) {
 #define PAGE_EMBLEM       24   /* CUSTOMIZE > MARIO > ALPHA (cap letter) */
 #define PAGE_MISC_TIMER   25   /* TIMER > MISC TIMER (per-action event flash) */
 #define PAGE_GHOST_MISCT  26   /* GHOSTS > GHOST HUD > GMISCT (ghost events) */
-#define PAGE_PETS         28   /* CUSTOMIZE > COSMETICS */
+#define PAGE_PETS         28   /* CUSTOMIZE > PETS AND ITEMS */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -395,7 +395,7 @@ static const char *const sMarioPresetLabels[] = {
     "CUSTOM", "LUIGI", "WARIO", "WALUIGI", "BLACK", "WHITE",
     "YELLOW", "PURPLE", "GREEN", "BLUE", "LIGHT BLUE", "RED", "PINK", "ORANGE"
 };
-/* COSMETICS shows the one gPracticeHoldItem value as two rows, things and pets */
+/* PETS AND ITEMS shows the one gPracticeHoldItem value as two rows, things and pets */
 static s32 sItemSel, sCarrySel;
 static const char *const sItemLabels[] = { "OFF", "CAP", "2 CAPS", "STAR", "1UP", "KEY", "RED COIN" };
 static const char *const sCarryLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT", "OWL" };
@@ -488,7 +488,7 @@ static const SubItem sMenuCfgItems[] = {
 static const SubItem sMiscItems[] = {
 #if PRACTICE_ENABLE_MARIO_COLORS
     /* the former CUSTOMIZE > MARIO COLORS page, renamed to MARIO */
-    { "COSMETICS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 },
+    { "PETS AND ITEMS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 },
     { "MARIO", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,   0 },
 #endif
     { "STARS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL, 0 },
@@ -577,7 +577,7 @@ static const SubItem sCustomizeItems[] = {
     { "HUD",    STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_CUST_HUD,  0 }
 #if PRACTICE_ENABLE_MARIO_COLORS
    ,{ "MARIO",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,     0 }
-   ,{ "COSMETICS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,      0 }
+   ,{ "PETS AND ITEMS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,      0 }
 #endif
 #if PRACTICE_ENABLE_MISC_COLORS
    ,{ "STARS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL,   0 }
@@ -3338,7 +3338,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_ID_COLOR)         headStr = "INPUT DISPLAY";
     else if (sPage == PAGE_MUTE_SOUNDS)      headStr = "MUTE SOUNDS";
     else if (sPage == PAGE_MISC)             headStr = "COLORS";
-    else if (sPage == PAGE_PETS)             headStr = "COSMETICS";
+    else if (sPage == PAGE_PETS)             headStr = "PETS AND ITEMS";
     else if (sPage == PAGE_STARCOL)          headStr = "STAR COLORS";
     else if (sPage == PAGE_COINS)            headStr = "COIN COLORS";
     else if (sPage == PAGE_COIN_Y)           headStr = "YELLOW COIN";
