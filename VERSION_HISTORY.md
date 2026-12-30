@@ -15,7 +15,7 @@ Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or
 - The following penguin slides on its belly on B, in the air and on slides
 - The held Power Star spins and wobbles
 - While Mario flies, Ukiki, MIPS and the mole ride on Mario's back; in water MIPS
-  and the mole do, Ukiki and the penguin swim behind
+  and the mole do, Ukiki paddles along lying flat and the penguin swims behind
 - Followers flip along when Mario backflips or side flips
 - Followers stay on top of the ground on slopes and ledges; MIPS and the sliding
   penguin lean with the slope

@@ -750,6 +750,10 @@ static void practice_follower_update(void) {
                 move = PET_SLIDE;
             }
         }
+        /* Ukiki paddles all the time in the water, also on the spot */
+        if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING)) {
+            move = PET_WALK;
+        }
         practice_pet_animate(&o->header.gfx, sFollowers[i].pet, move);
     }
     if (sFollowers[i].beside) {
@@ -810,6 +814,11 @@ static void practice_follower_update(void) {
     if (sFollowers[i].pet == PET_PENGUIN
         && (m->action & ACT_FLAG_SWIMMING_OR_FLYING)) {
         pitch = m->marioObj->header.gfx.angle[0];
+    }
+    /* Ukiki has no swim animation: it runs while lying flat in the water */
+    if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING)) {
+        pitch = m->marioObj->header.gfx.angle[0] + 0x3000;
+        pos[1] += 30.0f + 6.0f * sins((u16)(gGlobalTimer * 0x0C00));
     }
     roll = 0;
     {
