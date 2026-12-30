@@ -414,11 +414,11 @@ static const struct {
     { MODEL_1UP,        -1,          SEAT_HAND,     GRIP_FIST, 1, 0.70f,    0,   0,   0 },
     { MODEL_BOWSER_KEY, -1,          SEAT_HAND,     GRIP_FIST, 0, 0.16f,  -40,  40,  30 },
     { MODEL_RED_COIN,   -1,          SEAT_HAND,     GRIP_FIST, 1, 0.70f,    0,   0,   0 },
-    { MODEL_NONE,       PET_PENGUIN, SEAT_SHOULDER, GRIP_FIST, 0, 0.30f, -190,  30,   0 },
-    { MODEL_NONE,       PET_UKIKI,   SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -190,  30,   0 },
-    { MODEL_NONE,       PET_MIPS,    SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -190,  30,   0 },
+    { MODEL_NONE,       PET_PENGUIN, SEAT_SHOULDER, GRIP_FIST, 0, 0.40f, -160, -10,   0 },
+    { MODEL_NONE,       PET_UKIKI,   SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -165, -10,   0 },
+    { MODEL_NONE,       PET_MIPS,    SEAT_SHOULDER, GRIP_FIST, 0, 0.45f, -165, -10,   0 },
     { MODEL_NONE,       PET_BOO,     SEAT_HAND,     GRIP_OPEN, 0, 0.22f, -140,  60, 110 },
-    { MODEL_NONE,       PET_MOLE,    SEAT_HEAD,     GRIP_FIST, 0, 0.55f,    0, 330,   0 },
+    { MODEL_NONE,       PET_MOLE,    SEAT_HEAD,     GRIP_FIST, 0, 0.55f,    0, 265,   0 },
     { MODEL_NONE,       PET_BAT,     SEAT_HAND,     GRIP_OPEN, 0, 0.40f, -130,  40, 100 },
 };
 
