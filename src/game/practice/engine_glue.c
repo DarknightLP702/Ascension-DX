@@ -410,7 +410,7 @@ static const struct {
     { MODEL_NONE,       PET_UKIKI,   0, 0.45f, -110, -20, 110 },
     { MODEL_NONE,       PET_MIPS,    0, 0.45f, -110, -20, 110 },
     { MODEL_NONE,       PET_BOO,     0, 0.22f, -140,  60, 110 },
-    { MODEL_NONE,       PET_MOLE,    0, 0.45f, -110, -20, 110 },
+    { MODEL_NONE,       PET_MOLE,    0, 0.75f, -120, -20, 110 },
     { MODEL_NONE,       PET_BAT,     0, 0.40f, -130,  40, 100 },
 };
 
@@ -505,13 +505,14 @@ static const struct {
     u8 pet;
     f32 scale;
     f32 hover;
+    u8 beside;      /* flies next to Mario instead of following his path */
 } sFollowers[] = {
-    { PET_PENGUIN, 1.0f,   0.0f },
-    { PET_UKIKI,   1.0f,   0.0f },
-    { PET_MIPS,    1.0f,   0.0f },
-    { PET_BOO,     0.45f, 70.0f },
-    { PET_MOLE,    0.8f,   0.0f },
-    { PET_BAT,     0.8f, 100.0f },
+    { PET_PENGUIN, 1.0f,   0.0f, 0 },
+    { PET_UKIKI,   1.0f,   0.0f, 0 },
+    { PET_MIPS,    1.0f,   0.0f, 0 },
+    { PET_BOO,     0.45f, 70.0f, 0 },
+    { PET_MOLE,    1.5f,   0.0f, 0 },
+    { PET_BAT,     0.8f, 110.0f, 1 },
 };
 
 static struct Object *sFollowObj;
@@ -589,13 +590,31 @@ static void practice_follower_update(void) {
     o->oOpacity = 255;
     o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);
     practice_pet_animate(&o->header.gfx, sFollowers[i].pet, moving);
+    if (sFollowers[i].beside) {
+        /* off Mario's right shoulder, easing after him so turns look like flying */
+        s16 yaw = m->faceAngle[1];
+        f32 tx = m->pos[0] - 130.0f * coss(yaw);
+        f32 tz = m->pos[2] + 130.0f * sins(yaw);
+        f32 ex = tx - o->oPosX, ey = m->pos[1] - o->oHomeY, ez = tz - o->oPosZ;
+
+        if (ex * ex + ey * ey + ez * ez > 600.0f * 600.0f) {   /* spawn or warp */
+            o->oPosX = tx;
+            o->oHomeY = m->pos[1];
+            o->oPosZ = tz;
+            ex = ey = ez = 0.0f;
+        }
+        pos[0] = o->oPosX + ex * 0.25f;
+        pos[1] = o->oHomeY = o->oHomeY + ey * 0.25f;
+        pos[2] = o->oPosZ + ez * 0.25f;
+    }
     if (sFollowers[i].hover > 0.0f) {   /* a flyer floats and bobs */
         pos[1] += sFollowers[i].hover + 12.0f * sins((u16)(gGlobalTimer * 0x500));
     }
     o->oPosX = pos[0];
     o->oPosY = pos[1];
     o->oPosZ = pos[2];
-    o->oFaceAngleYaw = atan2s(m->pos[2] - pos[2], m->pos[0] - pos[0]);
+    o->oFaceAngleYaw = sFollowers[i].beside
+        ? m->faceAngle[1] : atan2s(m->pos[2] - pos[2], m->pos[0] - pos[0]);
     vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
     vec3s_set(o->header.gfx.angle, 0, o->oFaceAngleYaw, 0);
     vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
@@ -609,14 +628,14 @@ static void practice_dx_after_objects(void) {
         gPracticeHoldItem >= 3 && gPracticeHoldItem < 3 + (s32) ARRAY_COUNT(sHoldModels)
             ? sHoldModels[gPracticeHoldItem - 3].pet : -1,
         gPracticeFollower > 0 && gPracticeFollower <= (s32) ARRAY_COUNT(sFollowers)
-            ? sFollowers[gPracticeFollower - 1].pet : -1);
+            ? sFollowers[gPracticeFollower - 1].pet : -1,
+        gPracticeUkikiCap);
     practice_follower_update();
-    /* UKIKI CAP: while a Ukiki is around (held or following), it wears the cap
-       and Mario goes without (looks only) */
+    /* PET CAP: while a pet is around (held or following), it wears the cap and
+       Mario goes without (looks only) */
     if (gPracticeUkikiCap && m != NULL && (m->flags & MARIO_CAP_ON_HEAD)
-        && ((gPracticeFollower == 2 && follower_alive())
-            || (practice_hold_index() >= 0
-                && sHoldModels[practice_hold_index()].pet == PET_UKIKI))) {
+        && (follower_alive()
+            || (practice_hold_index() >= 0 && sHoldModels[practice_hold_index()].pet >= 0))) {
         m->marioBodyState->capState = MARIO_HAS_DEFAULT_CAP_OFF;
     }
 

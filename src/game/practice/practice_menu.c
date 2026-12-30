@@ -374,7 +374,7 @@ static const SubItem sHudItems[] = {
 /* MARIO page extras (saved in practice_settings.c). */
 s32 gPracticeHoldItem = 0;    /* what Mario carries (looks only), see sHoldLabels */
 s32 gPracticeFollower = 0;    /* who walks behind Mario (looks only) */
-s32 gPracticeUkikiCap = 0;    /* a held or following Ukiki wears the cap */
+s32 gPracticeUkikiCap = 0;    /* a held or following pet wears the cap */
 s32 gPracticeStarJump  = 0;   /* 120-star triple jump without 120 stars */
 
 /* Switching it off takes the jump away again right away. */
@@ -558,7 +558,7 @@ static const SubItem sEmblemItems[] = {
 static const char *const sFollowLabels[] = { "OFF", "PENGUIN", "UKIKI", "MIPS", "BOO", "MOLE", "BAT" };
 static const SubItem sPetItems[] = {
     { "FOLLOWER",  STYPE_CYCLE,  &gPracticeFollower, 0,0, 7, sFollowLabels, NULL, NULL, 0 },
-    { "UKIKI CAP", STYPE_TOGGLE, &gPracticeUkikiCap, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "PET CAP",   STYPE_TOGGLE, &gPracticeUkikiCap, 0,0, 0, NULL, NULL, NULL, 0 },
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
 
