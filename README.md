@@ -1,4 +1,4 @@
-![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.png)
+![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
 # Ascension DX v1.1.0
 
@@ -13,6 +13,17 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 - **Online mode:** upload, browse and race ghosts from the community database.
 - **Customize:** HUD, fonts, Mario colours and cap letter, presets that stay saved.
 - **JP and US**, for console and emulator.
+
+<table>
+<tr>
+<td><img src="docs/images/cap-in-hand.jpg" alt="Mario in custom colours with his cap in his hand"><br>Your own Mario, with the cap in his hand</td>
+<td><img src="docs/images/menu-mario.jpg" alt="Menu page MARIO with colour values"><br>Colours for every part, in steps of 1 or 10</td>
+</tr>
+<tr>
+<td><img src="docs/images/menu-timer.jpg" alt="Menu page TIMER"><br>Timers for stars, sections and full runs</td>
+<td><img src="docs/images/level-select.jpg" alt="Level select in the menu"><br>Warp to any level from the menu</td>
+</tr>
+</table>
 
 ## New in DX
 - **CAP IN HAND** and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
