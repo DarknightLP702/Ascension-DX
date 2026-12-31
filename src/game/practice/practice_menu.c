@@ -3518,10 +3518,13 @@ void practice_menu_render(void) {
 
     if (sPage == PAGE_CATEGORIES) {
         gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
-        pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION DX")) / 2, MY_TOP, "ASCENSION DX");
+        /* the tall MARIO 64 letters leave room for one line: the hint */
+        if (gPgfxStyle != PGFX_STYLE_SM64) {
+            pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION DX")) / 2, MY_TOP, "ASCENSION DX");
+        }
         gPgfxForceWhite = 0;
         gPgfxDim = 1;
-        pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("R: LEVEL SELECT")) / 2, MY_TOP - 14, "R: LEVEL SELECT");
+        pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("R: LEVEL SELECT")) / 2, MY_TOP - ((gPgfxStyle == PGFX_STYLE_SM64) ? 8 : 14), "R: LEVEL SELECT");
         gPgfxDim = 0;
     }
 
@@ -3559,7 +3562,7 @@ void practice_menu_render(void) {
         pgfx_str((PRACTICE_SCREEN_W - hw) / 2, MY_TOP - 8, headStr);
     }
     pgfx_box(MX_LEFT, 49, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 110);
-    pgfx_box(MX_LEFT, 217, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
+    if (gPgfxStyle != PGFX_STYLE_SM64) pgfx_box(MX_LEFT, 217, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
 
     /* Content */
     if (sPage == PAGE_CATEGORIES) render_categories();
