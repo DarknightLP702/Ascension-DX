@@ -488,7 +488,9 @@ void pgfx_init(void) {
 #define CYC_DISC 3   /* gray fillrects (prim combiner, AC off) */
 #define CYC_ICON 4   /* IA8 icons, two-colour lerp */
 #define CYC_DTEX 5   /* disc texrects — colour=PRIM, alpha=TEX*PRIM */
+#define CYC_OUTL 6   /* outlined font sheet, two-colour lerp like CYC_ICON */
 static u8 sCycMode;
+extern s32 gPgfxForceWhite, gHudColR, gHudColG, gHudColB;   /* defined below */
 static u8 **sHudLut;
 
 /* Lazy-open plumbing, declared EARLY because the mode setters must open the
@@ -602,6 +604,18 @@ void pgfx_icon_tint(u8 pr, u8 pg, u8 pb, u8 er, u8 eg, u8 eb) {
    inside the 16x16 canvas), (1024*16)/PGFX_CW = fit the full 16px (SM64 HUD) */
 static const void *sLastTex;   /* TMEM cache — skip duplicate loads */
 
+u8 gPgfxDim = 0;   /* 1 = text at 60 % brightness (switched-off menu rows) */
+
+static void text_prim(s32 r, s32 g, s32 b) {
+    if (gPgfxDim) { r = r * 3 / 5; g = g * 3 / 5; b = b * 3 / 5; }
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, (u8) r, (u8) g, (u8) b, 255);
+}
+
+static void text_prim_font(void) {
+    if (gPgfxForceWhite) text_prim(255, 255, 255);
+    else                 text_prim(gHudColR, gHudColG, gHudColB);
+}
+
 static void pgfx_load_tex16_raw(const void *tex) {
     if (tex == sLastTex) return;
     sLastTex = tex;
@@ -652,12 +666,7 @@ static void pgfx_draw_tex16_shadowed(s32 x, s32 sy, const void *tex, s32 dxt) {
     pgfx_load_tex16(tex);
     /* ALLE Texte (auch Menü) tinten via PRIM — NORMAL-Preset ist
        255/255/255 = exakt der bisherige weiße Look. Brand-Ausnahme. */
-    if (gPgfxForceWhite) {
-        gDPSetPrimColor(gDisplayListHead++, 0, 0, 255, 255, 255, 255);
-    } else {
-        gDPSetPrimColor(gDisplayListHead++, 0, 0,
-                        (u8) gHudColR, (u8) gHudColG, (u8) gHudColB, 255);
-    }
+    text_prim_font();
     pgfx_rect16(x, sy, dxt);
 }
 
@@ -673,7 +682,7 @@ static void pgfx_draw_hud_tex(s32 x, s32 y, const void *tex) {
     /* WHITE prim: the SM64 glyph colour lives in the texture itself (original
        multicolour, or the luminance-recoloured preset colour) — modulating by
        white shows it exactly, no veil. */
-    gDPSetPrimColor(gDisplayListHead++, 0, 0, 255, 255, 255, 255);
+    text_prim(255, 255, 255);
     gSPTextureRectangle(gDisplayListHead++,
         x << 2, sy << 2, (x + SM64_PX) << 2, (sy + SM64_PX) << 2,
         G_TX_RENDERTILE, 0, 0, SM64_DXT, SM64_DXT);
@@ -761,12 +770,7 @@ static void pgfx_draw_char(s32 x, s32 y, u8 c) {
     if (gPgfxStyle >= PGFX_STYLE_MODERN) {
         sy += PGFX_CH - 8;
         set_mode_1cyc();
-        if (gPgfxForceWhite) {
-            gDPSetPrimColor(gDisplayListHead++, 0, 0, 255, 255, 255, 255);
-        } else {
-            gDPSetPrimColor(gDisplayListHead++, 0, 0,
-                            (u8) gHudColR, (u8) gHudColG, (u8) gHudColB, 255);
-        }
+        text_prim_font();
         sLastTex = (const void *) 0;
         gDPPipeSync(gDisplayListHead++);
         gDPSetTextureImage(gDisplayListHead++, G_IM_FMT_RGBA, G_IM_SIZ_16b, 1, tex);
@@ -792,6 +796,7 @@ static void pgfx_draw_char(s32 x, s32 y, u8 c) {
     if (gPgfxStyle != PGFX_STYLE_CLASSIC) {
         /* fallback punctuation: 8x8 bitmap upscaled to 16x16 (1CYCLE) */
         set_mode_1cyc();
+        text_prim_font();
         /* FIX: this raw load bypasses the sLastTex cache — invalidate it
            or the next sheet/glyph draw renders from the clobbered TMEM */
         sLastTex = (const void *) 0;
@@ -1109,6 +1114,37 @@ void pgfx_back_disc(s32 cx, s32 cy, s32 r) {
     sCycMode = 0xFF;   /* force the next set_mode_* to re-emit */
 }
 
+/* translucent box, y counted from the TOP of the screen (menu panel, cursor bar,
+   lines). One fillrect, same modes as pgfx_back_disc. */
+void pgfx_box(s32 x, s32 y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 a) {
+    if (x < 0 || y < 0 || w <= 0 || h <= 0
+        || x + w > SCREEN_WIDTH || y + h > SCREEN_HEIGHT) return;
+    PGFX_ENSURE_OPEN();
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
+    gDPSetCombineMode(gDisplayListHead++, G_CC_PRIMITIVE, G_CC_PRIMITIVE);
+    gDPSetRenderMode(gDisplayListHead++, G_RM_XLU_SURF, G_RM_XLU_SURF2);
+    gDPSetAlphaCompare(gDisplayListHead++, G_AC_NONE);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, r, g, b, a);
+    gDPFillRectangle(gDisplayListHead++, x, y, x + w, y + h);
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetAlphaCompare(gDisplayListHead++, G_AC_THRESHOLD);
+    gDPSetRenderMode(gDisplayListHead++, G_RM_AA_XLU_SURF, G_RM_AA_XLU_SURF2);
+    sCycMode = 0xFF;   /* force the next set_mode_* to re-emit */
+}
+
+/* the game's own HUD star, 16x16, y from the top */
+void pgfx_star(s32 x, s32 y) {
+    const void *tex = (sHudLut != NULL) ? sHudLut[GLYPH_STAR] : NULL;
+    if (tex == NULL) return;
+    PGFX_ENSURE_OPEN();
+    pgfx_load_tex16(tex);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, 255, 255, 255, 255);
+    gSPTextureRectangle(gDisplayListHead++,
+        x << 2, y << 2, (x + 16) << 2, (y + 16) << 2,
+        G_TX_RENDERTILE, 0, 0, 1024, 1024);
+}
+
 // thin solid underline, w pixels wide, sitting just below a text row at y
 void pgfx_underline(s32 x, s32 y, s32 w) {
     s32 sy = PGFX_SY(y) + PGFX_CH + 2;
@@ -1148,6 +1184,7 @@ s32 pgfx_strw(const char *s) {
    (defined with the font sheet below). Returns 0 if the char has no TUXIE
    glyph (caller falls back to pgfx_draw_char). */
 static s32 pgfx_char_combo(s32 cx, s32 y, u8 c);
+static s32 pgfx_char_outl(s32 cx, s32 y, u8 c);
 
 /* 1 = bypass the font sheet (menu/editor: the game is paused there, so
    lag is irrelevant — and the >32-distinct-chars menu pages exposed sheet
@@ -1182,8 +1219,9 @@ void pgfx_str(s32 x, s32 y, const char *s) {
                the combo texture IS the plain glyph since the shadow
                removal). Non-TUXIE chars (menu arrows etc.) keep the old
                per-glyph fallback. */
-            if (gPgfxLegacyText || gPgfxStyle != PGFX_STYLE_TUXIE
-                || !pgfx_char_combo(cx, y, c)) {
+            if (gPgfxLegacyText
+                || (!pgfx_char_outl(cx, y, c)
+                    && (gPgfxStyle != PGFX_STYLE_TUXIE || !pgfx_char_combo(cx, y, c)))) {
                 pgfx_draw_char(cx, y, c);
             }
         }
@@ -1328,12 +1366,118 @@ static void pgfx_str_combo(s32 x, s32 y, const char *str) {
     const char *p = str;
     while (*p) {
         u8 c = (u8) *p;
-        if (c != ' ' && !pgfx_char_combo(cx, y, c)) {
+        if (c != ' ' && !pgfx_char_outl(cx, y, c) && !pgfx_char_combo(cx, y, c)) {
             pgfx_draw_char(cx, y, c);   /* overflow/non-TUXIE fallback */
         }
         cx += gPgfxSP;
         p++;
     }
+}
+
+/* ---------------------------------------------------------------------------
+   OUTLINE — gameplay HUD text with a 1px edge, so white digits stay readable on
+   snow and sky. The edge is baked into the glyphs (no second pass): 50 cells of
+   16x10 IA4 texels, two per row, 32x250 = 4000 bytes, loaded like the icon sheet.
+   A drawn glyph is 10x10 = exactly the character pitch, so cells never overlap.
+   Drawn with the icon mode's lerp: I=0 -> edge colour (PRIM), I=max -> font
+   colour (ENV). MARIO 64 glyphs already have dark shading and stay as they are.
+   --------------------------------------------------------------------------- */
+#define OUTL_N    50
+#define OUTL_H    10
+#define OUTL_ROWS ((OUTL_N / 2) * OUTL_H)
+s32 gPgfxOutline = 1;
+static const u8 sOutlCharset[OUTL_N + 1] =
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.'\"-+!?,()<>=";
+ALIGNED8 static u8 sOutlSheet[OUTL_ROWS * 16];
+static s8 sOutlSlot[96];
+static u8 sOutlStyle = 0xFF;   /* font the sheet holds */
+
+static void outl_bake(void) {
+    s32 i, x, y, dx, dy;
+    for (i = 0; i < 96; i++) sOutlSlot[i] = -1;
+    for (i = 0; i < OUTL_ROWS * 16; i++) sOutlSheet[i] = 0;
+    for (i = 0; i < OUTL_N; i++) {
+        s32 idx = (s32) sOutlCharset[i] - 32;
+        s32 ti = sTuxieMap[idx];
+        u16 m[OUTL_H + 2];     /* ink, shifted by 1 in both directions */
+        if (gPgfxStyle != PGFX_STYLE_MODERN && ti < 0) continue;
+        for (y = 0; y < OUTL_H + 2; y++) m[y] = 0;
+        for (y = 0; y < 8; y++) {
+            for (x = 0; x < 8; x++) {
+                s32 ink = (gPgfxStyle == PGFX_STYLE_MODERN)
+                        ? ((sFontOrbitron[idx][y] >> (7 - x)) & 1)
+                        : (sTuxieTex[ti][y * 16 + x] & 1);
+                if (ink) m[y + 1] |= 1 << (x + 1);
+            }
+        }
+        for (y = 0; y < OUTL_H; y++) {
+            for (x = 0; x < 10; x++) {
+                s32 nib = 0;
+                if ((m[y] >> x) & 1) {
+                    nib = 0xF;
+                } else {
+                    for (dy = -1; dy <= 1; dy++) {
+                        for (dx = -1; dx <= 1; dx++) {
+                            if (y + dy >= 0 && x + dx >= 0 && ((m[y + dy] >> (x + dx)) & 1)) nib = 1;
+                        }
+                    }
+                }
+                if (nib) {
+                    u8 *d = &sOutlSheet[((i >> 1) * OUTL_H + y) * 16 + (i & 1) * 8 + (x >> 1)];
+                    *d |= (x & 1) ? nib : (nib << 4);
+                }
+            }
+        }
+        sOutlSlot[idx] = (s8) i;
+    }
+    osWritebackDCache(sOutlSheet, sizeof(sOutlSheet));
+    sOutlStyle = gPgfxStyle;
+}
+
+static void set_mode_outl(void) {
+    s32 edge;
+    PGFX_ENSURE_OPEN();
+    if (sCycMode == CYC_OUTL) return;
+    sCycMode = CYC_OUTL;
+    /* dark font colours get a white edge */
+    edge = (gHudColR * 3 + gHudColG * 6 + gHudColB < 800) ? 255 : 0;
+    gDPPipeSync(gDisplayListHead++);
+    gDPSetCycleType(gDisplayListHead++, G_CYC_1CYCLE);
+    gDPSetCombineLERP(gDisplayListHead++, ENVIRONMENT, PRIMITIVE, TEXEL0, PRIMITIVE,
+                      0, 0, 0, TEXEL0,
+                      ENVIRONMENT, PRIMITIVE, TEXEL0, PRIMITIVE,
+                      0, 0, 0, TEXEL0);
+    gDPSetTextureFilter(gDisplayListHead++, G_TF_POINT);
+    gDPSetRenderMode(gDisplayListHead++, G_RM_OPA_SURF, G_RM_OPA_SURF2);
+    gDPSetEnvColor(gDisplayListHead++, (u8) gHudColR, (u8) gHudColG, (u8) gHudColB, 255);
+    gDPSetPrimColor(gDisplayListHead++, 0, 0, edge, edge, edge, 255);
+    gDPSetAlphaCompare(gDisplayListHead++, G_AC_THRESHOLD);
+}
+
+/* 1 = drawn, 0 = outline off / char or position not covered (plain path then) */
+static s32 pgfx_char_outl(s32 cx, s32 y, u8 c) {
+    s32 slot, hx = cx - 1, hy = PGFX_SY(y) - 1;
+    if (!gPgfxOutline
+        || (gPgfxStyle != PGFX_STYLE_TUXIE && gPgfxStyle != PGFX_STYLE_MODERN)) return 0;
+    if (c >= 'a' && c <= 'z') c -= 32;
+    if (c < 32 || c >= 128) return 0;
+    if (sOutlStyle != gPgfxStyle) outl_bake();
+    slot = sOutlSlot[c - 32];
+    if (slot < 0 || hx < 0 || hy < 0
+        || hx + 10 > SCREEN_WIDTH || hy + OUTL_H > SCREEN_HEIGHT) return 0;
+    set_mode_outl();
+    if (sLastTex != sOutlSheet) {
+        sLastTex = sOutlSheet;
+        gDPPipeSync(gDisplayListHead++);
+        gDPLoadTextureBlock_4b(gDisplayListHead++, sOutlSheet, G_IM_FMT_IA,
+                               32, OUTL_ROWS, 0,
+                               G_TX_NOMIRROR | G_TX_CLAMP, G_TX_NOMIRROR | G_TX_CLAMP,
+                               5, 8, G_TX_NOLOD, G_TX_NOLOD);
+    }
+    gSPTextureRectangle(gDisplayListHead++,
+        hx << 2, hy << 2, (hx + 10) << 2, (hy + OUTL_H) << 2,
+        G_TX_RENDERTILE, ((slot & 1) * 16) << 5, ((slot >> 1) * OUTL_H) << 5, 1024, 1024);
+    return 1;
 }
 
 /* TMEM-resident font sheet — 32 glyphs x (16x16 IA4) side by side =

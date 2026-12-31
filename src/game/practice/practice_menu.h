@@ -6,6 +6,7 @@ s32  practice_menu_repos_active(void);   /* 1 while the HUD reposition editor is
 extern s32 gAudioMode;      /* CUSTOMIZE->MUSIC: audio mode      (persisted) */
 extern s32 gMenuSound;      /* CUSTOMIZE->MENU:  menu nav sounds (persisted) */
 extern s32 gMenuPlayback;   /* CUSTOMIZE->MENU:  playback mute   (persisted) */
+void practice_menu_capture_defaults(void);  /* once, before the stored settings load */
 void practice_menu_open(void);
 void practice_menu_close(void);
 void practice_menu_update(void);
