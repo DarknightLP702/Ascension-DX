@@ -81,8 +81,12 @@ extern s32 gMiscColorsHot;    /* misc_colors.c (hot mirror) */
 #define PSET_EEP_BLOCK  64
 #define PSET_MAGIC      0x45564F4Cu   /* 'EVOL' */
 #define PSET_VERSION    26            /* v26: + MA_PURPLESWITCH (v25: MA_CAPSWITCH + stage settings) */
-#define PSET_BUF_SIZE   384           /* multiple of 8; 304 belegt + Reserve.
-                                         main @512 + presets @832/1152/1472 */
+#define PSET_BUF_SIZE   512           /* buffer size, multiple of 8 */
+/* DX 1.3: a block is 384 bytes (the format up to 1.2.5) unless something beyond
+   byte 383 is set; then byte 5 = PSET_BIG_TAG and all 512 bytes count. So old
+   blocks load as they are, and older ROMs still read ours while the tail is empty. */
+#define PSET_OLD_SIZE   384
+#define PSET_BIG_TAG    8             /* 512 / 64 */
 #define PSET_HUD_SLOTS  32            /* reserved HUD-offset slots */
 
 /* ---------------------------------------------------------------------------
@@ -214,9 +218,13 @@ static s32 *const sByteFields[] = {
 /* compile error once the block is full: header + style, fields, custom addresses,
    HUD slots, reserve tail; and the saved look has to fit the unused HUD slots */
 typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_SLOTS * 4
-                            + 9 + MARIO_GROUPS <= PSET_BUF_SIZE) ? 1 : -1];
+                            + 9 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_COUNT) * 4) ? 1 : -1];
 #endif
+
+static s32 pset_len(const u8 *buf) {
+    return (buf[5] == PSET_BIG_TAG) ? PSET_BUF_SIZE : PSET_OLD_SIZE;
+}
 
 static u16 pset_checksum(const u8 *p, s32 n) {
     u16 sum = 0;
@@ -304,10 +312,13 @@ static void pset_pack(u8 *buf) {
     mario_shadow_pack(buf + n);          /* DX 1.2.3 */
     n += MARIO_GROUPS;
 #endif
+    for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE; i++) {
+        if (buf[i] != 0) buf[5] = PSET_BIG_TAG;
+    }
 
     /* checksum over everything after the header (byte 8 onward) */
     {
-        u16 ck = pset_checksum(buf + 8, PSET_BUF_SIZE - 8);
+        u16 ck = pset_checksum(buf + 8, pset_len(buf) - 8);
         buf[6] = (u8)(ck >> 8);
         buf[7] = (u8) ck;
     }
@@ -395,6 +406,19 @@ static void pset_unpack(const u8 *buf) {
 #endif
 }
 
+/* 1 = a good block. A 384 byte one gets its tail cleared, so every caller can
+   treat buf as a full PSET_BUF_SIZE image. */
+static s32 pset_valid(u8 *buf) {
+    u32 magic = ((u32) buf[0] << 24) | ((u32) buf[1] << 16)
+              | ((u32) buf[2] << 8) | (u32) buf[3];
+    u16 ck = (u16)(((u16) buf[6] << 8) | buf[7]);
+    s32 i, len = pset_len(buf);
+    if (magic != PSET_MAGIC || buf[4] != PSET_VERSION
+        || ck != pset_checksum(buf + 8, len - 8)) return 0;
+    for (i = len; i < PSET_BUF_SIZE; i++) buf[i] = 0;
+    return 1;
+}
+
 /* ---------------------------------------------------------------------------
    EEPROM I/O (block 64+, only on a 16K part)
    --------------------------------------------------------------------------- */
@@ -408,15 +432,13 @@ s32 settings_save(void) {
     tries = 4;
     do {
         status = osEepromLongWrite(&gSIEventMesgQueue, PSET_EEP_BLOCK,
-                                   sPsetBuf, PSET_BUF_SIZE);
+                                   sPsetBuf, pset_len(sPsetBuf));
     } while (--tries > 0 && status != 0);
     return (status == 0) ? 0 : 2;
 }
 
 s32 settings_load(void) {
     s32 status, tries;
-    u32 magic;
-    u16 ck;
     if (gEepromProbe != EEPROM_TYPE_16K) return 1;
 
     tries = 4;
@@ -426,12 +448,7 @@ s32 settings_load(void) {
     } while (--tries > 0 && status != 0);
     if (status != 0) return 2;
 
-    magic = ((u32) sPsetBuf[0] << 24) | ((u32) sPsetBuf[1] << 16)
-          | ((u32) sPsetBuf[2] << 8) | (u32) sPsetBuf[3];
-    if (magic != PSET_MAGIC) return 3;
-    if (sPsetBuf[4] != PSET_VERSION) return 3;
-    ck = (u16)(((u16) sPsetBuf[6] << 8) | sPsetBuf[7]);
-    if (ck != pset_checksum(sPsetBuf + 8, PSET_BUF_SIZE - 8)) return 3;
+    if (!pset_valid(sPsetBuf)) return 3;
 
     pset_unpack(sPsetBuf);
     return 0;
@@ -449,14 +466,6 @@ static u8 sPresetUsed[3];                       /* slot has a valid block */
 
 void settings_mark_dirty(void) {
     sDirty = 1;
-}
-
-static s32 pset_valid(const u8 *buf) {
-    u32 magic = ((u32) buf[0] << 24) | ((u32) buf[1] << 16)
-              | ((u32) buf[2] << 8) | (u32) buf[3];
-    u16 ck = (u16)(((u16) buf[6] << 8) | buf[7]);
-    return magic == PSET_MAGIC && buf[4] == PSET_VERSION
-        && ck == pset_checksum(buf + 8, PSET_BUF_SIZE - 8);
 }
 
 static s32 img_equal(const u8 *a, const u8 *b) {
@@ -478,7 +487,7 @@ void settings_flush(void) {
     pset_pack(sPsetBuf);
     if (img_equal(sPsetBuf, sLastImage)) return;
     for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
-    ghost_mbx_submit(GMBX_CMD_SETSAVE, (u32) sPsetBuf & 0x1FFFFFFFu, PSET_BUF_SIZE);
+    ghost_mbx_submit(GMBX_CMD_SETSAVE, (u32) sPsetBuf & 0x1FFFFFFFu, pset_len(sPsetBuf));
     return;
 #else
     /* N64/console build: settings in EEPROM 16k. */
@@ -491,7 +500,7 @@ void settings_flush(void) {
         s32 status, tries = 4;
         do {
             status = osEepromLongWrite(&gSIEventMesgQueue, PSET_EEP_BLOCK,
-                                       sPsetBuf, PSET_BUF_SIZE);
+                                       sPsetBuf, pset_len(sPsetBuf));
         } while (--tries > 0 && status != 0);
         if (status == 0) {
             for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
@@ -506,9 +515,10 @@ void settings_flush(void) {
      C-Up = load the slot (an EMPTY slot loads the boot defaults)
      Z 0.5s = clear the slot
    --------------------------------------------------------------------------- */
-/* Main block: bytes 512..799 (36 blocks). Slots spaced a full PSET_BUF_SIZE
-   apart — the old layout (96 + i*30) overlapped the main block's tail AND
-   each other by 16/32 bytes, so saving preset slot 0/1 corrupted them. */
+/* 16K EEPROM, 2048 bytes: vanilla save 0..511, main block 512..1023, CUSTOM
+   preset (slot 2) 1472..1983. Slots 0/1 (832, 1152) are not offered by the menu
+   and overlap the main block / each other, so they are never written. */
+#define PSET_CUSTOM_SLOT 2
 #define PSET_PRESET_BLOCK(i) (104 + (i) * 40)   /* bytes 832/1152/1472 (v7) */
 
 #if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
@@ -569,12 +579,12 @@ s32 settings_preset_clear(s32 slot) {
 #else
 s32 settings_preset_save(s32 slot) {
     s32 status, tries = 4;
-    if (slot < 0 || slot > 2) return 1;
+    if (slot != PSET_CUSTOM_SLOT) return 1;
     if (gEepromProbe != EEPROM_TYPE_16K) return 1;
     pset_pack(sPsetBuf);
     do {
         status = osEepromLongWrite(&gSIEventMesgQueue, PSET_PRESET_BLOCK(slot),
-                                   sPsetBuf, PSET_BUF_SIZE);
+                                   sPsetBuf, pset_len(sPsetBuf));
     } while (--tries > 0 && status != 0);
     if (status == 0) sPresetUsed[slot] = 1;
     return (status == 0) ? 0 : 2;
@@ -602,7 +612,7 @@ s32 settings_preset_clear(s32 slot) {
     s32 status, tries = 4;
     ALIGNED8 static u8 zero[8];
     s32 i;
-    if (slot < 0 || slot > 2) return 1;
+    if (slot != PSET_CUSTOM_SLOT) return 1;
     if (gEepromProbe != EEPROM_TYPE_16K) return 1;
     for (i = 0; i < 8; i++) zero[i] = 0;
     do {  /* killing the magic in the first 8 bytes is enough */

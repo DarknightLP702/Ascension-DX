@@ -16,7 +16,8 @@
 #define REC_SIZE  2048                  /* plugin limit is 4096 */
 #define REC_MAX   ((REC_SIZE - 8) / 4)
 
-#define PRESET_SIZE 384                 /* = PSET_BUF_SIZE */
+#define PRESET_SIZE 512                 /* = PSET_BUF_SIZE */
+#define PRESET_OLD  384                 /* = PSET_OLD_SIZE */
 
 ALIGNED8 static u8 sRec[REC_SIZE + PRESET_SIZE];
 
@@ -75,8 +76,16 @@ void ghost_records_note(s32 course, s32 method, s32 stars, s32 frames) {
 
 #if PRACTICE_EMU
 static void rec_submit(u32 cmd) {
+    u32 len = sizeof(sRec);
+    if (cmd == GMBX_CMD_SETSAVE) {      /* keep the 1.2.x file size while we can */
+        s32 i;
+        len = REC_SIZE + PRESET_OLD;
+        for (i = PRESET_OLD; i < PRESET_SIZE; i++) {
+            if (sRec[REC_SIZE + i] != 0) len = sizeof(sRec);
+        }
+    }
     ghost_mbx_next('E', 0);             /* the EU folder, see above */
-    ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, sizeof(sRec));
+    ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, len);
 }
 
 static void rec_header(void) {
