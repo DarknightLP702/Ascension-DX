@@ -373,11 +373,8 @@ void practice_main_update(void) {
     }
 
 #if PRACTICE_ENABLE_MENU
-    /* Keep the STAGE tab's "TTC CLOCK" / "WDW WATER" rows in sync with the actual
-       live clock speed / water level — however it was changed (painting entry, WDW
-       diamond switch, the in-level L+C chord, or the menu). Runs before the menu's
-       open-guard return below, so it also updates live while the menu is open. */
-    MCELL(0, stage_mirror_live());
+    /* before the menu's open-guard return below */
+    MCELL(0, stage_chord_tick());
 #endif
 
 #if PRACTICE_ENABLE_LEVEL_RESET
@@ -508,26 +505,25 @@ void practice_main_update(void) {
     /* L button: always works regardless of Mario's action or transition state.
        Guard is only gCurrentArea == NULL (no area loaded at all). */
     if ((pressed & L_TRIG) && !gPracticeMenuOpenHot && gLResetEnabled) {
-        /* TTC clock C-hold chord: hold a C button while pressing L to set + apply
-           the TTC Clock stage option, then reset so the clock re-spawns with it.
+        /* TTC clock C-hold chord: hold a C button while pressing L, the reset
+           then re-spawns the clock with it (only while TTC CLOCK is OFF).
            C-Up=Stop, C-Right=Slow, C-Down=Random, C-Left=Fast. */
         u16 cd = gPlayer1Controller->buttonDown;
-        if (gCurrLevelNum == LEVEL_TTC && gPresetOn != MODE_RTA
+        if (gCurrLevelNum == LEVEL_TTC && gPresetOn != MODE_RTA && gStageTtc == STAGE_TTC_OFF
             && (cd & (U_CBUTTONS | R_CBUTTONS | D_CBUTTONS | L_CBUTTONS))) {
-            if      (cd & U_CBUTTONS) gStageTtc = STAGE_TTC_STOP;
-            else if (cd & R_CBUTTONS) gStageTtc = STAGE_TTC_SLOW;
-            else if (cd & D_CBUTTONS) gStageTtc = STAGE_TTC_RANDOM;
-            else if (cd & L_CBUTTONS) gStageTtc = STAGE_TTC_FAST;
-            stage_apply();
+            if      (cd & U_CBUTTONS) gTtcChord = STAGE_TTC_STOP;
+            else if (cd & R_CBUTTONS) gTtcChord = STAGE_TTC_SLOW;
+            else if (cd & D_CBUTTONS) gTtcChord = STAGE_TTC_RANDOM;
+            else if (cd & L_CBUTTONS) gTtcChord = STAGE_TTC_FAST;
         }
         /* WDW water C-hold chord: C-Up=High, C-Down=Low, C-Left/Right=Mid. The
            water level is a geo hook read on area load, so just set the global —
            the reset reload below applies it (no save flag / persist needed). */
-        if (gCurrLevelNum == LEVEL_WDW && gPresetOn != MODE_RTA
+        if (gCurrLevelNum == LEVEL_WDW && gPresetOn != MODE_RTA && gStageWdw == STAGE_WDW_OFF
             && (cd & (U_CBUTTONS | R_CBUTTONS | D_CBUTTONS | L_CBUTTONS))) {
-            if      (cd & U_CBUTTONS) gStageWdw = STAGE_WDW_HIGH;
-            else if (cd & D_CBUTTONS) gStageWdw = STAGE_WDW_LOW;
-            else                      gStageWdw = STAGE_WDW_MID;
+            if      (cd & U_CBUTTONS) gWdwChord = STAGE_WDW_HIGH;
+            else if (cd & D_CBUTTONS) gWdwChord = STAGE_WDW_LOW;
+            else                      gWdwChord = STAGE_WDW_MID;
         }
 #if PRACTICE_ENABLE_GHOSTS
         ghost_record_unblock();   /* a MANUAL L-reset clears the post-replay-abort record block */

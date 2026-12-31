@@ -187,10 +187,9 @@ void stage_reapply(void);
 /* Menu onChange hook for any stage option. */
 void stage_on_change(void);
 
-/* Per-frame: mirror the LIVE engine state INTO the Stage-tab globals so the menu
-   always shows the actual current TTC clock speed / WDW water level, however it
-   was set (painting entry, diamond switch, in-level L+C chord, or the menu). */
-void stage_mirror_live(void);
+/* L+C chords (TTC clock, WDW water): only while the row is OFF, until the level is left */
+extern s32 gTtcChord, gWdwChord;
+void stage_chord_tick(void);
 
 /* Ghost world-config: snapshot / restore the STAGE settings (GHOST_STAGE_N bytes,
    fixed order) so a recorded ghost replays in the world it was made in. _set
