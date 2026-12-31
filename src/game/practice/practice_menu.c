@@ -851,6 +851,8 @@ static void menu_sfx(s32 sound);
 /* A practice mode plays on a 120 star file. Before a file is chosen (title, file
    select) this waits for the game to start. */
 static s32 sModeFileWait = 0;
+extern struct Object *gMarioObject;
+extern s32 gPracticeMenuOpenHot;
 static void mode_file_apply(void) {
     sModeFileWait = 0;
     savefile_own_keep();
