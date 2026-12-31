@@ -867,6 +867,7 @@ static void preset_stagerta_apply(void) {
 #endif
 }
 
+static void menu_sfx(s32 sound);
 static void menu_done(const char *msg) {
     sApplyMsg      = msg;
     sApplyMsgTimer = 60;
