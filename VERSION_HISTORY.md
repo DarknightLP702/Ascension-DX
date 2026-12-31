@@ -2,6 +2,12 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.3.0
+
+- **TIMER > ATTEMPTS**: successes and attempts per star on the HUD, until power off
+- Fixed: **DDD SUB** no longer changes the save file (SPAWN removed the Bowser 2 progress)
+- Settings carry over from older versions
+
 ## v1.2.5
 
 - While Mario rides a shell, on land or under water, Ukiki, MIPS and the mole follow on a mini shell of their own
