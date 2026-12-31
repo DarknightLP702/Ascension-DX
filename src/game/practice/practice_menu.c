@@ -847,6 +847,27 @@ void practice_menu_preset_config(s32 which) {
 
 static void menu_done(const char *msg);
 static void menu_sfx(s32 sound);
+
+/* A practice mode plays on a 120 star file. Before a file is chosen (title, file
+   select) this waits for the game to start. */
+static s32 sModeFileWait = 0;
+static void mode_file_apply(void) {
+    sModeFileWait = 0;
+    savefile_own_keep();
+    gSfFileSel = 1;
+    sf_change_file();
+}
+void practice_menu_mode_tick(void) {
+    if (!sModeFileWait || gMarioObject == NULL || gPracticeMenuOpenHot) return;
+    if (gPresetOn == MODE_STAR || gPresetOn == MODE_RTA) {
+        mode_file_apply();
+        gSfApplied = 0;
+        savefile_flush_pending();
+        settings_mark_dirty();
+        settings_flush();
+    }
+    sModeFileWait = 0;
+}
 static void preset_switch(s32 which, s32 on) {
     s32 jump = gPracticeStarJump;
     if (on) {
@@ -855,9 +876,8 @@ static void preset_switch(s32 which, s32 on) {
             if (settings_preset_begin(which) != 0) menu_sfx(SOUND_MENU_CAMERA_BUZZ);
         } else {
             practice_menu_preset_config(which);
-            savefile_own_keep();
-            gSfFileSel = 1;            /* 120 STAR FILE on (applies the full file) */
-            sf_change_file();
+            if (gMarioObject != NULL) mode_file_apply();
+            else                      sModeFileWait = 1;
         }
     } else if (gPresetOn == which) {
         settings_preset_end();

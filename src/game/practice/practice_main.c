@@ -748,6 +748,8 @@ void practice_global_update(void) {
         gStageTxt = STAGE_TXT_OFF;
     }
 
+    practice_menu_mode_tick();
+
     /* Look hotkeys: next follower, pet cap (off, head, back), held item.
        Port 2 (unused by the game): A, B, Z (next item), R (previous item),
        to bind to keyboard keys.
