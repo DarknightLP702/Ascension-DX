@@ -113,7 +113,7 @@ static void sf_applied_feedback(void) {
 #define MY_SEP1  (MY_TOP - 20)
 #define MY_HEAD  (MY_TOP - 20)  /* page header sits directly under the title */
 #define MY_SEP2  (MY_TOP - 38)
-#define MY_ITEMS (MY_TOP - 56)  /* first item row */
+#define MY_ITEMS (MY_TOP - 50)  /* first item row */
 /* MARIO 64 font is taller -> 1.5x row pitch + fewer rows per page (the rest
    scrolls). Every other style keeps the compact vanilla layout. The macros
    resolve to these accessors so all ~20 call sites pick it up automatically. */
@@ -1182,7 +1182,7 @@ static s32 sOthCursor = 0;
 static s32 sOthScroll = 0;
 /* the full names need the whole width */
 #define LVL_COLS  (gLevelFullNames ? 1 : 2)
-#define LVL_TOP   152            /* first row baseline (below page header) */
+#define LVL_TOP   158            /* first row baseline (below page header) */
 /* MARIO 64 font: 1.2x row pitch + fewer rows per page (rest scrolls). Other
    styles keep the vanilla 18/8 grid. Accessors so every call site follows. */
 #define LVL_STEP_BASE 18
@@ -2091,7 +2091,7 @@ static void update_levelsel(void) {
    --------------------------------------------------------------------------- */
 #define PANEL_X   6
 #define PANEL_W   308
-#define FOOT_Y    12
+#define FOOT_Y    16
 #define ROW_X     30   /* names start here, the star sits left of them */
 
 /* bar + star; x0/w = bar, y = text row */
@@ -3027,14 +3027,14 @@ static void gb_render_sel_name(void) {
         for (p = "BY "; *p; p++) line[j++] = *p;
         for (k = 0; k < 15 && sGB[gi].player[k]; k++) line[j++] = sGB[gi].player[k];
         line[j] = '\0';
-        pgfx_str_r(MX_RIGHT, 10, line);
+        pgfx_str_r(MX_RIGHT, FOOT_Y, line);
         return;
     }
 #endif
     for (p = "NAME "; *p; p++) line[j++] = *p;
     for (k = 0; k < 12 && sGB[gi].name[k] && sGB[gi].name[k] != '.'; k++) line[j++] = sGB[gi].name[k];
     line[j] = '\0';
-    pgfx_str_r(MX_RIGHT, 10, line);
+    pgfx_str_r(MX_RIGHT, FOOT_Y, line);
 }
 
 /* ONLINE: the page-header string — "PROFILE: <name>" while viewing a player's profile
@@ -3547,7 +3547,7 @@ void practice_menu_render(void) {
 #endif
 
     pgfx_begin();
-    pgfx_box(PANEL_X, 18, PANEL_W, 214, 8, 12, 24, 200);
+    pgfx_box(PANEL_X, 14, PANEL_W, 212, 8, 12, 24, 200);
 
     if (sPage == PAGE_CATEGORIES) {
         gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
@@ -3599,7 +3599,7 @@ void practice_menu_render(void) {
         pgfx_str((PRACTICE_SCREEN_W - hw) / 2, MY_TOP - 8, headStr);
     }
     pgfx_box(MX_LEFT, 49, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 110);
-    if (gPgfxStyle != PGFX_STYLE_SM64) pgfx_box(MX_LEFT, 217, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
+    if (gPgfxStyle != PGFX_STYLE_SM64) pgfx_box(MX_LEFT, 213, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
 
     /* Content */
     if (sPage == PAGE_CATEGORIES) render_categories();
