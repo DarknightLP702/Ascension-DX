@@ -27,6 +27,7 @@
 
 #include <ultra64.h>
 #include "../../../include/sm64.h"
+#include "attempts.h"
 #include "../../../include/object_fields.h"
 #include "../../../include/object_constants.h"
 #include "../../audio/external.h"
@@ -136,7 +137,6 @@ void practice_coin_event_hook(UNUSED struct MarioState *m, UNUSED u32 interactTy
 /* ------------------------------------------------------------------------ */
 
 void practice_collect_star_or_key(s16 coinScore, s16 starIndex) {
-#if PRACTICE_ENABLE_TIMER || PRACTICE_ENABLE_GHOSTS
     /* exact star-counter-increment frame = GRAB. usedObj is the star here
      * (interact_star_or_key sets it before this call); its NO_EXIT subtype tells
      * us a 100-coin / secret star, which must NOT stop the timer. */
@@ -144,7 +144,6 @@ void practice_collect_star_or_key(s16 coinScore, s16 starIndex) {
     if (gMarioState != NULL && gMarioState->usedObj != NULL) {
         noExit = (gMarioState->usedObj->oInteractionSubtype & INT_SUBTYPE_NO_EXIT) != 0;
     }
-#endif
 #if PRACTICE_ENABLE_TIMER
     timer_notify_grab(noExit);
     timer_rta_notify_grab();   /* RTA timer: flash the grab time for 3 s */
@@ -152,6 +151,7 @@ void practice_collect_star_or_key(s16 coinScore, s16 starIndex) {
 #if PRACTICE_ENABLE_GHOSTS
     ghost_notify_star_grab(starIndex, noExit);   /* which star; noExit routes the race finish */
 #endif
+    attempts_grab(starIndex, noExit);
     save_file_collect_star_or_key(coinScore, starIndex);
 }
 

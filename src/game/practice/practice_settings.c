@@ -62,6 +62,7 @@
 #include "timer.h"
 #endif
 #include "savefile_edit.h"
+#include "attempts.h"
 #if PRACTICE_ENABLE_SOUND_MUTE
 #include "sound_mute.h"
 #endif
@@ -218,8 +219,11 @@ static s32 *const sByteFields[] = {
 /* compile error once the block is full: header + style, fields, custom addresses,
    HUD slots, reserve tail; and the saved look has to fit the unused HUD slots */
 typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_SLOTS * 4
-                            + 9 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
-typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_COUNT) * 4) ? 1 : -1];
+                            + 10 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
+/* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
+   the saved look already sits in the HUD slots from 22 on */
+typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
+typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_BUF_SIZE) ? 1 : -1];
 #endif
 
 static s32 pset_len(const u8 *buf) {
@@ -273,11 +277,11 @@ static void pset_pack(u8 *buf) {
 #if PRACTICE_ENABLE_MARIO_COLORS
     /* DX 1.1: the saved CUSTOM look lives in the unused HUD slots (written after
        the loop below), so the block keeps its size and layout */
-    hudSpare = n + HE_COUNT * 4;
+    hudSpare = n + HE_ATTEMPTS * 4;
 #endif
     for (i = 0; i < PSET_HUD_SLOTS; i++) {
-        s16 x = (i < HE_COUNT) ? gHudOffX[i] : 0;
-        s16 y = (i < HE_COUNT) ? gHudOffY[i] : 0;
+        s16 x = (i < HE_ATTEMPTS) ? gHudOffX[i] : 0;
+        s16 y = (i < HE_ATTEMPTS) ? gHudOffY[i] : 0;
         buf[n++] = (u8)((u16) x >> 8);
         buf[n++] = (u8) x;
         buf[n++] = (u8)((u16) y >> 8);
@@ -311,6 +315,17 @@ static void pset_pack(u8 *buf) {
 #if PRACTICE_ENABLE_MARIO_COLORS
     mario_shadow_pack(buf + n);          /* DX 1.2.3 */
     n += MARIO_GROUPS;
+#endif
+    buf[n++] = (u8) gAttemptsOn;         /* DX 1.3 */
+
+#if PRACTICE_ENABLE_HUD_REPOSITION
+    n = PSET_OLD_SIZE;
+    for (i = HE_ATTEMPTS; i < HE_COUNT; i++) {
+        buf[n++] = (u8)((u16) gHudOffX[i] >> 8);
+        buf[n++] = (u8) gHudOffX[i];
+        buf[n++] = (u8)((u16) gHudOffY[i] >> 8);
+        buf[n++] = (u8) gHudOffY[i];
+    }
 #endif
     for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE; i++) {
         if (buf[i] != 0) buf[5] = PSET_BIG_TAG;
@@ -350,13 +365,13 @@ static void pset_unpack(const u8 *buf) {
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
 #if PRACTICE_ENABLE_MARIO_COLORS
-    mario_custom_unpack(buf + n + HE_COUNT * 4);
+    mario_custom_unpack(buf + n + HE_ATTEMPTS * 4);
 #endif
     for (i = 0; i < PSET_HUD_SLOTS; i++) {
         s16 x = (s16)(((u16) buf[n] << 8) | buf[n + 1]);
         s16 y = (s16)(((u16) buf[n + 2] << 8) | buf[n + 3]);
         n += 4;
-        if (i < HE_COUNT) {
+        if (i < HE_ATTEMPTS) {
             gHudOffX[i] = x;
             gHudOffY[i] = y;
         }
@@ -389,6 +404,16 @@ static void pset_unpack(const u8 *buf) {
 #if PRACTICE_ENABLE_MARIO_COLORS
     mario_shadow_unpack(buf + n);
     n += MARIO_GROUPS;
+#endif
+    gAttemptsOn = buf[n++] == 1;
+
+#if PRACTICE_ENABLE_HUD_REPOSITION
+    n = PSET_OLD_SIZE;
+    for (i = HE_ATTEMPTS; i < HE_COUNT; i++) {
+        gHudOffX[i] = (s16)(((u16) buf[n] << 8) | buf[n + 1]);
+        gHudOffY[i] = (s16)(((u16) buf[n + 2] << 8) | buf[n + 3]);
+        n += 4;
+    }
 #endif
 
     /* re-arm the color hot mirrors — this unpack may have changed color

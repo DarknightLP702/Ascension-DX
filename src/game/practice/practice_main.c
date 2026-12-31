@@ -65,6 +65,7 @@ extern struct MarioState *gMarioState;
 #endif
 #if PRACTICE_ENABLE_HUD_REPOSITION
 #include "hud_reposition.h"
+#include "attempts.h"
 #endif
 #if PRACTICE_ENABLE_TIMER
 #include "timer.h"
@@ -284,6 +285,7 @@ static s32 process_pending_warp(void) {
 
     if (kind == PWARP_LEVELSEL) {
         gPracticeStageWarp = 1;   /* fresh stage entry -> ghost record may arm (any reset mode) */
+        attempts_menu_warp();
         ghost_abort_replay();     /* a level/star-select warp DURING a replay cancels it */
         ghost_cancel_prompts();   /* warping out in the star dance must not leave SAVE GHOST? behind */
         reset_dialog_render_state();
@@ -608,6 +610,7 @@ void practice_main_update(void) {
        (state machine skeleton in M0; capture wired in M1). */
     ghost_update();
 #endif
+    attempts_update();
     PROF_END_M();
 }
 
@@ -985,6 +988,7 @@ static void practice_render_elements(void) {
 #if PRACTICE_ENABLE_VALUES
     FCELL(FC_VALUES, values_render(&br_y));   /* angle/fspeed/vspeed/lag/dust/custom stack + WK popup */
 #endif
+    attempts_render();
 #if PRACTICE_ENABLE_SPEED_DISPLAY
     speed_display_render(&br_y);
 #endif
@@ -1196,6 +1200,7 @@ static s32 practice_hud_idle(void) {
     if (gValVSpeedOn && gValVSpeedBind == VAL_BIND_SCREEN) return 0;
     if (gValLagOn    && gValLagBind    == VAL_BIND_SCREEN) return 0;
 #endif
+    if (gAttemptsOn) return 0;
 #if PRACTICE_ENABLE_SAVESTATES
     if (gSavestatesHud > 0) return 0;
 #endif

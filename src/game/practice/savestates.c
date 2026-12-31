@@ -52,6 +52,7 @@
 #include "savestates.h"
 #if PRACTICE_ENABLE_HUD_REPOSITION
 #include "hud_reposition.h"
+#include "attempts.h"
 #endif
 #include "practice_gfx.h"
 #if PRACTICE_ENABLE_FRAME_COUNTER
@@ -1080,6 +1081,7 @@ void savestate_load(s32 slot) {
     ghost_abort_race();     /* ...and aborts a live race (its world no longer matches) */
 #endif
     if (savestate_restore(&sSaveSlots[slot])) {
+        attempts_state_loaded();
 #if PRACTICE_ENABLE_FRAME_COUNTER
         /* restore the dust-frame counter to the saved moment (side-array).
            Only on a successful load, so an empty / cross-area slot doesn't zero it. */

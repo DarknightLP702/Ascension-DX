@@ -5,6 +5,7 @@
 #if PRACTICE_ENABLE_GHOSTS
 
 #include "ghost.h"
+#include "attempts.h"
 #include "timer.h"          /* gTimerMode, TIMER_*, gTimerAcc (run boundary) */
 #include "savestates.h"     /* ghost_startstate_save / _load */
 #include "practice_gfx.h"   /* record/replay overlay */
@@ -746,6 +747,7 @@ void ghost_request_race(void) {
        of the new race and corrupt it. Same rationale as ghost_request_replay above. */
     ghost_cancel_prompts();
     if (sRecFrames == 0 && !sFromFile) return;
+    attempts_retry();
     /* Bug#3 (Path B): restore the opponent's StartState before a FRESH (menu) file race so
        a prior race's parallel-record clobber of sGhostStart can't desync this race's anchor
        or a replay started after it. L-reset re-races (instant) keep the current behavior. */

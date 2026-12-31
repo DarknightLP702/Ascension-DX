@@ -75,6 +75,7 @@ extern void shade_screen(void); /* dims the screen (defined in ingame_menu.c) */
 #endif
 #if PRACTICE_ENABLE_TIMER
 #include "timer.h"
+#include "attempts.h"
 #endif
 #if PRACTICE_ENABLE_GHOSTS
 #include "ghost.h"
@@ -265,6 +266,11 @@ static const SubItem sMiscTimerItems[] = {
 };
 #define N_MISCTIMER_ITEMS (s32)(sizeof(sMiscTimerItems)/sizeof(sMiscTimerItems[0]))
 
+static void attempts_reset_action(void) {
+    attempts_clear();
+    gSfApplied = 1;              /* jingle + "APPLIED!" */
+}
+
 static const SubItem sTimerItems[] = {
     { "TIMER",         STYPE_TOGGLE, &gTimerEnabled,     0,0, 0, NULL,            NULL, NULL,          0 },
     { "  DISPLAY",     STYPE_CYCLE,  &gTimerDisplayMode, 0,0, 4, sDispModeLabels, NULL, &gTimerEnabled, 1 },
@@ -272,9 +278,11 @@ static const SubItem sTimerItems[] = {
     { "  SECTION",     STYPE_TOGGLE, &gSectionTimerOn,   0,0, 0, NULL,            NULL, &gTimerEnabled, 1 },
     { "  REALTIMER",   STYPE_TOGGLE, &gRealtimerOn,      0,0, 0, NULL,            NULL, &gTimerEnabled, 1 },
     { "  RTA TIMER",   STYPE_TOGGLE, &gRtaTimerOn,       0,0, 0, NULL,            NULL, NULL,          1 },
-    { "  MISC TIMER",  STYPE_LABEL,  NULL,               0,0, 0, NULL,            NULL, &gTimerEnabled, 1, NULL, PAGE_MISC_TIMER, 0 }
+    { "  MISC TIMER",  STYPE_LABEL,  NULL,               0,0, 0, NULL,            NULL, &gTimerEnabled, 1, NULL, PAGE_MISC_TIMER, 0 },
+    { "ATTEMPTS",      STYPE_TOGGLE, &gAttemptsOn,       0,0, 0, NULL,            NULL, NULL,          0 },
+    { "  CLEAR COUNT", STYPE_ACTION, NULL,               0,0, 0, NULL,            attempts_reset_action, &gAttemptsOn, 1 }
 };
-#define N_TIMER_ITEMS 7
+#define N_TIMER_ITEMS (s32)(sizeof(sTimerItems)/sizeof(sTimerItems[0]))
 
 /* ---------------------------------------------------------------------------
    HUD submenu (also houses the former VALUES tab entries)

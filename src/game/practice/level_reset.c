@@ -5,6 +5,7 @@
 #if PRACTICE_ENABLE_LEVEL_RESET
 
 #include "level_reset.h"
+#include "attempts.h"
 #include "../level_update.h"
 #include "../area.h"
 #include "../save_file.h"   /* SAVE_FLAG_CAP_ON_* + save_file_clear_flags (cap restore) */
@@ -506,6 +507,7 @@ void practice_level_reset(void) {
 
     gPracticeResetLivesPending = 1;
     gPracticeClearPlatform = 1;
+    attempts_retry();
 
     /* Lakitu Skip: an L-reset returns to the castle-grounds start — re-arm the
        one-shot so DIALOG_033 shows again once Mario has respawned (practice_main.c). */

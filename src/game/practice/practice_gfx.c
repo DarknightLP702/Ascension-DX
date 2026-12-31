@@ -735,7 +735,8 @@ static void pgfx_draw_char(s32 x, s32 y, u8 c) {
     if (gPgfxStyle == PGFX_STYLE_SM64 && c == ':') return;
 
     /* TUXIE style (default): our own custom font */
-    if (gPgfxStyle == PGFX_STYLE_TUXIE && c >= 32 && c < 128) {
+    if (gPgfxStyle == PGFX_STYLE_TUXIE && c >= 32 && c < 128
+        && c != '/') {   /* its TUXIE glyph all but vanishes at 8px */
         s32 ti = sTuxieMap[c - 32];
         if (ti >= 0) {
             pgfx_draw_tex16_shadowed(x, PGFX_SY(y), sTuxieTex[ti], 1024);

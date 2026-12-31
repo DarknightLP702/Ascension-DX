@@ -32,7 +32,8 @@
 #define HE_VAL_S1    15   /* custom slots S1..S5 = 15..19 */
 #define HE_STICKVAL  20   /* stick-values numbers (separate from INPUTS) */
 #define HE_TIMER     21   /* practice timer block (main + realtimer + RTA) */
-#define HE_COUNT     22
+#define HE_ATTEMPTS  22   /* attempt counter "successes/attempts" */
+#define HE_COUNT     23
 
 #define HE_VROW_FIRST HE_VAL_ANG
 /* default position of a value row (right-aligned column, bottom-right) */

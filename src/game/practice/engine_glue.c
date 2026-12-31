@@ -38,6 +38,7 @@
 #include "pets.h"
 #include "../../engine/surface_collision.h"   /* find_floor */
 #include "level_reset.h"   /* entry-cam apply */
+#include "attempts.h"
 #include "../camera.h"
 #include "../sound_init.h"
 #include "../screen_transition.h"
@@ -1568,6 +1569,7 @@ void practice_init_mario_after_warp(void) {
      * invisible warp points. SECTION-on keeps running (no-op). */
     timer_notify_warp_entry();
 #endif
+    attempts_spawned();
 }
 
 /* Mirror of the (memory.c-private) MemoryPool/MemoryBlock layout — sizeof must match
