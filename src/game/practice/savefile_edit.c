@@ -4,6 +4,7 @@
 #if PRACTICE_ROM
 
 #include "savefile_edit.h"
+#include "practice_settings.h"
 #include "../save_file.h"
 #include "../area.h"                       /* gCurrSaveFileNum, gCurrLevelNum */
 #include "../object_list_processor.h"      /* gTTCSpeedSetting */
@@ -376,10 +377,40 @@ s32 gSfApplied = 0;
    ONE EEPROM save_file_do_save for the current file. */
 static s32 sSavePending = 0;
 void savefile_mark_pending(void) { sSavePending = 1; }
+static s32 sOwnPending = 0;             /* file number _own_back wrote to */
 void savefile_flush_pending(void) {
+    if (sOwnPending != 0) {
+        if (sOwnPending != gCurrSaveFileNum || !sSavePending) persist(sOwnPending - 1);
+        sOwnPending = 0;
+    }
     if (!sSavePending) return;
     sSavePending = 0;
     persist(gCurrSaveFileNum - 1);
+}
+
+u8 gSfOwn[SF_OWN_SIZE];
+typedef char SfOwnFits[(sizeof(struct SaveFile) + 1 == SF_OWN_SIZE) ? 1 : -1];
+
+void savefile_own_keep(void) {
+    struct SaveFile *sf = file_at(gCurrSaveFileNum - 1);
+    if (sf == NULL || gSfOwn[0] != 0) return;
+    savefile_15hmc_restore();            /* a borrowed file is not the real one */
+    bcopy(sf, gSfOwn + 1, sizeof(*sf));
+    gSfOwn[0] = (u8) gCurrSaveFileNum;
+}
+
+void savefile_own_back(void) {
+    struct SaveFile *sf;
+    if (gSfOwn[0] == 0) return;
+    sf = file_at(gSfOwn[0] - 1);
+    if (sf != NULL) {
+        bcopy(gSfOwn + 1, sf, sizeof(*sf));
+        sOwnPending = gSfOwn[0];
+    }
+    gSfOwn[0]  = 0;
+    gSfFileSel = 0;
+    savefile_refresh_live_stars();
+    sf_rebase_star_dialog();
 }
 
 /* Persist the just-built file (DEFERRED to menu close) and refresh the live
@@ -576,6 +607,7 @@ void stage_on_change(void) {
    the global from the live value here never fights a deliberate menu selection.
    Called every frame from practice_main_update while a level is loaded. */
 void stage_mirror_live(void) {
+    if (gPresetOn == MODE_RTA) return;   /* the painting decides, as in the original */
     if (gCurrLevelNum == LEVEL_TTC) {
         switch (gTTCSpeedSetting) {
             case TTC_SPEED_FAST:    gStageTtc = STAGE_TTC_FAST;   break;

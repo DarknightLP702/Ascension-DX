@@ -92,7 +92,9 @@ extern s32 gMiscColorsHot;    /* misc_colors.c (hot mirror) */
 /* DX 1.4, single bytes in the tail; 0 = the default, as in older blocks */
 #define PSET_TAIL_LRESET 448          /* 1 = L RESET off */
 #define PSET_TAIL_POS    449          /* POS XYZ */
-#define PSET_TAIL_PRESET 450          /* ready made preset that is on (gPresetOn) */
+#define PSET_TAIL_PRESET 450          /* the mode that is on (gPresetOn) */
+#define PSET_TAIL_FILE   451          /* save file a mode put aside (gSfOwn) */
+#define PSET_CUSTOM_SLOT 2
 #define PSET_HUD_SLOTS  32            /* reserved HUD-offset slots */
 
 /* ---------------------------------------------------------------------------
@@ -228,7 +230,8 @@ typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
-typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_LRESET) ? 1 : -1];
+typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_LRESET
+                          && PSET_TAIL_FILE + SF_OWN_SIZE <= PSET_BUF_SIZE - 2) ? 1 : -1];
 #endif
 
 static s32 pset_len(const u8 *buf) {
@@ -522,17 +525,21 @@ ALIGNED8 static u8 sDefaults[PSET_BUF_SIZE];    /* boot defaults (pre-load) */
 static u8 sPresetUsed[3];                       /* slot has a valid block */
 
 /* ---------------------------------------------------------------------------
-   Ready made presets (PRAC, STAGERTA): while one is on, the own settings wait in
+   Modes (STAR PRACTICE, STAGE RTA, CUSTOM): while one is on, the own settings wait in
    sOwn and come back when it goes off. The stored block always holds the own
-   settings plus the preset's number, so a reboot loses nothing either.
+   settings plus the number of the mode, so a reboot loses nothing either.
    --------------------------------------------------------------------------- */
-s32 gPresetOn = 0;                              /* 0 none, 1 PRAC, 2 STAGERTA */
+s32 gPresetOn = 0;                              /* 0 none, else MODE_* */
+static s32 sCustomWait = 0;                     /* CUSTOM was on, its slot is not read yet */
 ALIGNED8 static u8 sOwn[PSET_BUF_SIZE];
 ALIGNED8 static u8 sLive[PSET_BUF_SIZE];
 
-/* sound and menu comfort are not part of a preset: they stay as they are */
+/* sound and menu comfort are not part of the practice modes: they stay as they
+   are (CUSTOM brings its own). STAGE RTA also needs the game's music. */
 static s32 *const sSharedVars[] = {
-    &gAudioMode, &gMenuSound, &gMenuPlayback, &gLevelFullNames,
+    &gMenuSound, &gMenuPlayback, &gLevelFullNames,
+#define N_SHARED_RTA 3
+    &gAudioMode,
 #if PRACTICE_ENABLE_SOUND_MUTE
     &gMuteEnabled, &gMuteSleep,
 #endif
@@ -544,41 +551,55 @@ static void shared_keep(void) {
     s32 i;
     for (i = 0; i < N_SHARED; i++) sShared[i] = *sSharedVars[i];
 }
-static void shared_put(void) {
-    s32 i;
-    for (i = 0; i < N_SHARED; i++) *sSharedVars[i] = sShared[i];
+static void shared_put(s32 mode) {
+    s32 i, n = (mode == MODE_CUSTOM) ? 0 : (mode == MODE_RTA) ? N_SHARED_RTA : N_SHARED;
+    for (i = 0; i < n; i++) *sSharedVars[i] = sShared[i];
 }
 
-/* everything to the defaults, the caller then sets what the preset wants */
-void settings_preset_begin(s32 which) {
-    if (gPresetOn == 0) pset_pack(sOwn);
-    shared_keep();
-    settings_apply_defaults();
-    shared_put();
+/* The practice modes start from the defaults, the caller then sets what they want.
+   CUSTOM is the stored slot. Returns 0 = ok. */
+s32 settings_preset_begin(s32 which) {
+    settings_preset_end();
+    sCustomWait = 0;
+    pset_pack(sOwn);
+    if (which == MODE_CUSTOM) {
+        if (!settings_preset_used(PSET_CUSTOM_SLOT)
+            || settings_preset_load(PSET_CUSTOM_SLOT) != 0) return 1;
+    } else {
+        shared_keep();
+        settings_apply_defaults();
+        shared_put(which);
+    }
     gPresetOn = which;
+    return 0;
 }
 
 void settings_preset_end(void) {
     if (gPresetOn == 0) return;
     shared_keep();
     pset_unpack(sOwn);
-    shared_put();
+    shared_put(gPresetOn);
     gPresetOn = 0;
 }
 
 /* the block to store */
 static void settings_image(u8 *buf) {
+    s32 i;
     if (gPresetOn == 0) {
         pset_pack(buf);
+        if (!sCustomWait) return;
+        buf[PSET_TAIL_PRESET] = MODE_CUSTOM;
+        pset_seal(buf);
         return;
     }
     pset_pack(sLive);
     shared_keep();
     pset_unpack(sOwn);
-    shared_put();
+    shared_put(gPresetOn);
     pset_pack(buf);
     pset_unpack(sLive);
     buf[PSET_TAIL_PRESET] = (u8) gPresetOn;
+    for (i = 0; i < SF_OWN_SIZE; i++) buf[PSET_TAIL_FILE + i] = gSfOwn[i];
     pset_seal(buf);
 }
 
@@ -588,7 +609,11 @@ static void settings_loaded(void) {
     for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
     which = sPsetBuf[PSET_TAIL_PRESET];
     pset_unpack(sPsetBuf);
-    if (which == 1 || which == 2) practice_menu_preset_config(which);
+    if (which == MODE_STAR || which == MODE_RTA) {
+        for (i = 0; i < SF_OWN_SIZE; i++) gSfOwn[i] = sPsetBuf[PSET_TAIL_FILE + i];
+        practice_menu_preset_config(which);
+    }
+    sCustomWait = which == MODE_CUSTOM;
 }
 
 s32 settings_load(void) {
@@ -655,7 +680,6 @@ void settings_flush(void) {
 /* 16K EEPROM, 2048 bytes: vanilla save 0..511, main block 512..1023, CUSTOM
    preset (slot 2) 1472..1983. Slots 0/1 (832, 1152) are not offered by the menu
    and overlap the main block / each other, so they are never written. */
-#define PSET_CUSTOM_SLOT 2
 #define PSET_PRESET_BLOCK(i) (104 + (i) * 40)   /* bytes 832/1152/1472 (v7) */
 
 #if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
@@ -761,6 +785,8 @@ static s32 sEmuLoadPending = 0;   /* EMU: SETLOAD armed at boot, applied in _emu
 /* EMU: apply the settings block once the plugin's SETLOAD has filled sPsetBuf.
    Called per frame from practice_main_update. */
 void settings_emu_tick(void) {
+    /* the CUSTOM slot is in another file, read a moment later */
+    if (sCustomWait && ghost_records_preset() != NULL) settings_preset_begin(MODE_CUSTOM);
     if (!sEmuLoadPending) return;               /* only armed in the no-EEPROM path */
     if (gMbxState != 0) return;                 /* still loading */
     if (gMbxCmd == (s32) GMBX_CMD_SETLOAD && gMbxResult == 0 && pset_valid(sPsetBuf)) {
@@ -802,6 +828,7 @@ void settings_boot_tick(void) {
             if (pset_eep_read(PSET_PRESET_BLOCK(i), 2) == 0 && pset_valid(sPsetBuf)) sPresetUsed[i] = 1;
         }
     }
+    if (sCustomWait) settings_preset_begin(MODE_CUSTOM);
 }
 
 #endif /* PRACTICE_ENABLE_SETTINGS */

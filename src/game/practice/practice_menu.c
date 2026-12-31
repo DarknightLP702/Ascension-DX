@@ -605,7 +605,7 @@ static const SubItem sLooksItems[] = {
    PRACTICE submenu: everything about repeating a try
    --------------------------------------------------------------------------- */
 #if PRACTICE_ENABLE_LEVEL_RESET
-static const char *const sResetModeLabels[] = { "LEVEL", "WARP", "STAR SEL", "SLEVEL" };
+static const char *const sResetModeLabels[] = { "QUICK", "LAST WARP", "STAR SELECT", "FULL RELOAD" };
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
 static const char *const sLoadMethodLabels[] = { "DPAD-UP", "4x C" };
@@ -791,20 +791,22 @@ static const SubItem sInputItems[] = {
 #define N_SAVEFILE_ITEMS (s32)(sizeof(sSavefileItems)/sizeof(sSavefileItems[0]))
 
 /* ---------------------------------------------------------------------------
-   PRESETS submenu. The own settings are one slot of the settings store.
+   MODES submenu. CUSTOM is one slot of the settings store.
    --------------------------------------------------------------------------- */
 #define PRESET_SLOT_CUSTOM 2
-static s32 sPresetVis = 0;   /* own settings are stored */
+static s32 sPresetVis = 0;   /* CUSTOM is stored */
 
-/* PRAC + STAGERTA: ready made settings over the vanilla look. The own settings
-   wait in practice_settings.c and come back with OFF. The two rows show
+/* STAR PRACTICE + STAGE RTA: ready made settings over the vanilla look. The own
+   settings wait in practice_settings.c, the own save file in savefile_edit.c; both
+   come back with OFF. The rows show
    gPresetOn, see build_vis_list. */
 static s32 gPracPreset    = 0;
 static s32 gStageRtaPreset = 0;
+static s32 sCustomMode     = 0;
 
 void practice_menu_preset_config(s32 which) {
     settings_preset_begin(which);
-    if (which == 1) {
+    if (which == MODE_STAR) {
 #if PRACTICE_ENABLE_TIMER
         gTimerEnabled     = 1;
         gTimerDisplayMode = TIMER_DISP_GRABX;
@@ -825,8 +827,12 @@ void practice_menu_preset_config(s32 which) {
         gValCamOn = 0;                 /* CAM INFO off */
 #endif
     } else {
+        /* the leaderboard's Stage RTA rules: only the RTA timer and L to the star
+           select; no savestates, other timers, HUD values, ghosts, pets, colors or
+           stage changes, and the music stays on. The defaults have all that off. */
 #if PRACTICE_ENABLE_TIMER
-        gRtaTimerOn = 1;
+        gTimerEnabled = 0;
+        gRtaTimerOn   = 1;
 #endif
 #if PRACTICE_ENABLE_LEVEL_RESET
         gLResetEnabled = 1;
@@ -840,64 +846,65 @@ void practice_menu_preset_config(s32 which) {
 }
 
 static void menu_done(const char *msg);
+static void menu_sfx(s32 sound);
 static void preset_switch(s32 which, s32 on) {
     s32 jump = gPracticeStarJump;
     if (on) {
-        practice_menu_preset_config(which);
-        gSfFileSel = 1;                /* 120 STAR FILE on (applies the full file) */
-        sf_change_file();
+        savefile_own_back();           /* from another mode */
+        if (which == MODE_CUSTOM) {
+            if (settings_preset_begin(which) != 0) menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+        } else {
+            practice_menu_preset_config(which);
+            savefile_own_keep();
+            gSfFileSel = 1;            /* 120 STAR FILE on (applies the full file) */
+            sf_change_file();
+        }
     } else if (gPresetOn == which) {
         settings_preset_end();
+        savefile_own_back();
         menu_done("YOUR SETTINGS ARE BACK");
     }
     if (jump && !gPracticeStarJump) star_jump_changed();
     settings_mark_dirty();
 }
-static void preset_prac_apply(void)     { preset_switch(1, gPracPreset); }
-static void preset_stagerta_apply(void) { preset_switch(2, gStageRtaPreset); }
+static void preset_prac_apply(void)     { preset_switch(MODE_STAR, gPracPreset); }
+static void preset_stagerta_apply(void) { preset_switch(MODE_RTA, gStageRtaPreset); }
+static void preset_custom_apply(void)   { preset_switch(MODE_CUSTOM, sCustomMode); }
 
-static void menu_sfx(s32 sound);
 static void menu_done(const char *msg) {
     sApplyMsg      = msg;
     sApplyMsgTimer = 60;
     menu_sfx(SOUND_MENU_STAR_SOUND);
 }
 static void preset_save_action(void) {
-    if (settings_preset_save(PRESET_SLOT_CUSTOM) == 0) menu_done("SAVED");
+    if (settings_preset_save(PRESET_SLOT_CUSTOM) == 0) menu_done("SAVED AS CUSTOM");
     else menu_sfx(SOUND_MENU_CAMERA_BUZZ);
 }
-static void preset_load_action(void) {
-    if (settings_preset_load(PRESET_SLOT_CUSTOM) == 0) {
-        gPresetOn = 0;
-        settings_mark_dirty();
-        menu_done("LOADED");
-    } else {
-        menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-    }
-}
 static void preset_delete_action(void) {
+    if (gPresetOn == MODE_CUSTOM) settings_preset_end();
+    settings_mark_dirty();
     if (settings_preset_clear(PRESET_SLOT_CUSTOM) == 0) menu_done("DELETED");
     else menu_sfx(SOUND_MENU_CAMERA_BUZZ);
 }
 static void reset_all_action(void) {
     settings_apply_defaults();
     gPresetOn = 0;
+    savefile_own_back();
     settings_mark_dirty();
     menu_done("ALL SETTINGS RESET");
 }
 static const SubItem sPresetItems[] = {
-    { "READY MADE", STYPE_HEADER },
-    { "PRAC",     STYPE_TOGGLE, &gPracPreset,     0,0, 0, NULL, NULL, NULL, 0, preset_prac_apply },
-    { "STAGERTA", STYPE_TOGGLE, &gStageRtaPreset, 0,0, 0, NULL, NULL, NULL, 0, preset_stagerta_apply },
-    { "YOUR OWN", STYPE_HEADER },
-    { "SAVE SETTINGS", STYPE_ACTION, NULL, 0,0, 0, NULL, preset_save_action,   NULL, 0 },
-    { "LOAD SETTINGS", STYPE_ACTION, NULL, 0,0, 0, NULL, preset_load_action,   &sPresetVis, 0 },
-    { "DELETE SAVED",  STYPE_ACTION, NULL, 0,0, 0, NULL, preset_delete_action, &sPresetVis, 0 }
+    { "STAR PRACTICE",  STYPE_TOGGLE, &gPracPreset,     0,0, 0, NULL, NULL, NULL, 0, preset_prac_apply },
+    { "STAGE RTA",      STYPE_TOGGLE, &gStageRtaPreset, 0,0, 0, NULL, NULL, NULL, 0, preset_stagerta_apply },
+    { "CUSTOM",         STYPE_TOGGLE, &sCustomMode,     0,0, 0, NULL, NULL, &sPresetVis, 0, preset_custom_apply },
+    { "YOUR OWN MODE", STYPE_HEADER },
+    { "SAVE AS CUSTOM", STYPE_ACTION, NULL, 0,0, 0, NULL, preset_save_action,   NULL, 0 },
+    { "DELETE CUSTOM",  STYPE_ACTION, NULL, 0,0, 0, NULL, preset_delete_action, &sPresetVis, 0 }
 };
 #define N_PRESET_ITEMS (s32)(sizeof(sPresetItems)/sizeof(sPresetItems[0]))
 
 static const SubItem sSettingsItems[] = {
-    { "PRESETS",   STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PRESETS, 0 },
+    { "MODES",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PRESETS, 0 },
     { "MUSIC",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MUSIC,   0 },
     { "MENU",      STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MENUCFG, 0 },
     { "RESET ALL", STYPE_ACTION, NULL, 0,0, 0, NULL, reset_all_action, NULL, 0 }
@@ -969,7 +976,7 @@ static const char *const sCatNames[] = {
 static const char *const sCatHelp[] = {
     "RESETS, STATES, START COINS", "TIMER AND SPLITS", "WHAT THE SCREEN SHOWS",
     "HOW THE LEVELS ARE SET UP", "STARS AND KEYS OF THE FILE", "RECORD AND RACE YOURSELF",
-    "COLORS, PETS, ITEMS", "PRESETS, MUSIC, MENU"
+    "COLORS, PETS, ITEMS", "MODES, MUSIC, MENU"
 };
 #define CAT_STAGE 3
 #define CAT_SAVE  4
@@ -996,7 +1003,6 @@ typedef struct { const s32 *var; s32 page; const char *text; } HelpDef;
 static const HelpDef sHelp[] = {
 #if PRACTICE_ENABLE_LEVEL_RESET
     { &gLResetEnabled, 0, "L STARTS THE TRY AGAIN" },
-    { &gResetMode, 0, "WHERE L PUTS YOU" },
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
     { &gSavestatesEnabled, 0, "SAVE AND LOAD ANY MOMENT" },
@@ -1038,12 +1044,13 @@ static const HelpDef sHelp[] = {
     { &gSfSel70, 0, "THE FILE AT THAT POINT" },
     { &gSfSel120, 0, "THE FILE AT THAT POINT" },
     { &gPracPreset, 0, "TIMER, STATES, 120 STARS" },
-    { &gStageRtaPreset, 0, "RTA TIMER, STAR SELECT RESET" },
+    { &gStageRtaPreset, 0, "FOR RUNS: CHEATS, GHOSTS OFF" },
+    { &sCustomMode, 0, "THE MODE YOU SAVED" },
     { &gSfFileSel, 0, "ALL 120 STARS IN THIS FILE" },
     { &gLevelFullNames, 0, "WHOLE NAMES IN LEVEL SELECT" },
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
-    { NULL, PAGE_PRESETS, "SAVE OR LOAD ALL SETTINGS" }
+    { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" }
 };
 #define N_HELP (s32)(sizeof(sHelp)/sizeof(sHelp[0]))
 
@@ -1476,8 +1483,9 @@ static void build_vis_list(void) {
     sGhostFullVis = (gGhostsEnabled && gGhostRaceRender == GHOST_RENDER_FULL) ? 1 : 0;
 #endif
     sPresetVis = settings_preset_used(PRESET_SLOT_CUSTOM);
-    gPracPreset     = gPresetOn == 1;
-    gStageRtaPreset = gPresetOn == 2;
+    gPracPreset     = gPresetOn == MODE_STAR;
+    gStageRtaPreset = gPresetOn == MODE_RTA;
+    sCustomMode     = gPresetOn == MODE_CUSTOM;
     page_list(sPage, &items, &count);
     sVisCount = 0;
     for (i = 0; i < count && sVisCount < MAX_VIS; i++) {
@@ -1918,6 +1926,7 @@ static void update_categories(void) {
         if (++sZHold == ZHOLD_FRAMES) {
             settings_apply_defaults();
             gPresetOn = 0;
+            savefile_own_back();
             settings_mark_dirty();
             menu_sfx(SOUND_MENU_PAUSE);
         }
@@ -3315,12 +3324,21 @@ static const char *item_help(const SubItem *it) {
     s32 i;
     if (it == sConfirm) return "PRESS A AGAIN TO DO IT";
     if (it->stype == STYPE_ACTION) {
-        if (it->action == preset_save_action) return "KEEPS EVERYTHING YOU CHOSE";
-        if (it->action == preset_load_action) return "BACK TO WHAT YOU SAVED";
+        if (it->action == preset_save_action) return "MAKES A MODE OF ALL SETTINGS";
         if (it->action == reset_all_action)   return "ALL SETTINGS LIKE AT FIRST";
         return "";
     }
-    if ((it->var == &gPracPreset || it->var == &gStageRtaPreset) && *it->var) {
+#if PRACTICE_ENABLE_LEVEL_RESET
+    if (it->var == &gResetMode) {
+        static const char *const sText[] = {
+            "STARTS AGAIN RIGHT AWAY", "BACK TO THE LAST ENTRANCE",
+            "PICK A STAR FIRST", "LOADS ALL ANEW, TAKES LONGER"
+        };
+        return sText[gResetMode & 3];
+    }
+#endif
+    if ((it->var == &gPracPreset || it->var == &gStageRtaPreset || it->var == &sCustomMode)
+        && *it->var) {
         return "OFF BRINGS YOUR SETTINGS BACK";
     }
     for (i = 0; i < N_HELP; i++) {
@@ -3513,7 +3531,11 @@ void practice_menu_render(void) {
         gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
         /* the tall MARIO 64 letters leave room for one line: the hint */
         if (gPgfxStyle != PGFX_STYLE_SM64) {
-            pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION DX")) / 2, MY_TOP, "ASCENSION DX");
+            static const char *const sTitle[] = {
+                "ASCENSION DX", "MODE: STAR PRACTICE", "MODE: STAGE RTA", "MODE: CUSTOM"
+            };
+            const char *t = sTitle[gPresetOn & 3];
+            pgfx_str((PRACTICE_SCREEN_W - pgfx_strw(t)) / 2, MY_TOP, t);
         }
         gPgfxForceWhite = 0;
         gPgfxDim = 1;
@@ -3530,7 +3552,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_MENUCFG)          headStr = "MENU";
     else if (sPage == PAGE_VALUES_CUSTOM)    headStr = "CUSTOM SLOT";
     else if (sPage == PAGE_VALUES)           headStr = "MARIO VALUES";
-    else if (sPage == PAGE_PRESETS)          headStr = "PRESETS";
+    else if (sPage == PAGE_PRESETS)          headStr = "MODES";
     else if (sPage == PAGE_INPUT)            headStr = "INPUTS";
     else if (sPage == PAGE_HUD_OTHER)        headStr = "GAME HUD";
     else if (sPage == PAGE_HUD_COLOR)        headStr = "FONT";

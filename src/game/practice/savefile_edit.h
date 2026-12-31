@@ -60,6 +60,14 @@ void sf_change_file(void);
 void savefile_mark_pending(void);
 void savefile_flush_pending(void);
 
+/* The practice modes fill the current file with 120 stars. _own_keep puts the real
+   file aside first, _own_back returns it. gSfOwn = file number (0 = nothing kept)
+   + the file; stored with the settings, so it survives a reboot. */
+#define SF_OWN_SIZE 57
+extern u8 gSfOwn[SF_OWN_SIZE];
+void savefile_own_keep(void);
+void savefile_own_back(void);
+
 /* Boot hook: ensure default files exist (slot D = 120-star, slot A = 0-star).
    Only creates a file if that slot is currently empty (non-destructive). */
 void savefile_init_defaults(void);

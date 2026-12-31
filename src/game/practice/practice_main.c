@@ -512,7 +512,7 @@ void practice_main_update(void) {
            the TTC Clock stage option, then reset so the clock re-spawns with it.
            C-Up=Stop, C-Right=Slow, C-Down=Random, C-Left=Fast. */
         u16 cd = gPlayer1Controller->buttonDown;
-        if (gCurrLevelNum == LEVEL_TTC
+        if (gCurrLevelNum == LEVEL_TTC && gPresetOn != MODE_RTA
             && (cd & (U_CBUTTONS | R_CBUTTONS | D_CBUTTONS | L_CBUTTONS))) {
             if      (cd & U_CBUTTONS) gStageTtc = STAGE_TTC_STOP;
             else if (cd & R_CBUTTONS) gStageTtc = STAGE_TTC_SLOW;
@@ -523,7 +523,7 @@ void practice_main_update(void) {
         /* WDW water C-hold chord: C-Up=High, C-Down=Low, C-Left/Right=Mid. The
            water level is a geo hook read on area load, so just set the global —
            the reset reload below applies it (no save flag / persist needed). */
-        if (gCurrLevelNum == LEVEL_WDW
+        if (gCurrLevelNum == LEVEL_WDW && gPresetOn != MODE_RTA
             && (cd & (U_CBUTTONS | R_CBUTTONS | D_CBUTTONS | L_CBUTTONS))) {
             if      (cd & U_CBUTTONS) gStageWdw = STAGE_WDW_HIGH;
             else if (cd & D_CBUTTONS) gStageWdw = STAGE_WDW_LOW;
@@ -752,8 +752,8 @@ void practice_global_update(void) {
        Port 2 (unused by the game): A, B, Z (next item), R (previous item),
        to bind to keyboard keys.
        Port 1: D-pad Up and Z + Up, only while Up is not the savestate load;
-       in run mode also D-pad Right/Left for the item. */
-    if (!wasOpen) {
+       in run mode also D-pad Right/Left for the item. Not in STAGE RTA. */
+    if (!wasOpen && gPresetOn != MODE_RTA) {
         extern s32 gPracticeFollower, gPracticeUkikiCap;   /* practice_menu.c */
         extern s32 gPracticeHoldItem;                      /* practice_menu.c */
         u16 p2 = gPlayer2Controller->buttonPressed;
