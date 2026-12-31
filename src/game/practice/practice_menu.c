@@ -3049,7 +3049,7 @@ static void render_ghost_browse(void) {
                 idx = row * 2 + c;
                 if (idx >= sGBviewN) continue;
                 if (idx == sGBcur) menu_cursor(x - 4, 148, y);
-                pgfx_str(x + PGFX_SP + 4, y, ghost_level_abbr((s16) sGBview[idx]));
+                pgfx_str(x + PGFX_SP + 7, y, ghost_level_abbr((s16) sGBview[idx]));
             }
         }
         if (sGBscr > 0)              pgfx_str(300, LVL_TOP - 5, "[");
@@ -3382,7 +3382,7 @@ static void render_levelsel(void) {
             else if (idx == LVL_OTHER_IDX)  nm = "OTHER >";
             else                            nm = sLevels[idx].name;
             if (sLvlCol == c && sLvlRow == row) menu_cursor(colX[c] - 4, 148, y);
-            pgfx_str(colX[c] + PGFX_SP + 4, y, nm);
+            pgfx_str(colX[c] + PGFX_SP + 7, y, nm);
         }
     }
 

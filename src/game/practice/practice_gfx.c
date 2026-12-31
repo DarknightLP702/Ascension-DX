@@ -1388,7 +1388,7 @@ static void pgfx_str_combo(s32 x, s32 y, const char *str) {
 #define OUTL_ROWS ((OUTL_N / 2) * OUTL_H)
 s32 gPgfxOutline = 1;
 static const u8 sOutlCharset[OUTL_N + 1] =
-    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.'\"-+!?,()<>=";
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.'\"-+!?,()<>/";
 ALIGNED8 static u8 sOutlSheet[OUTL_ROWS * 16];
 static s8 sOutlSlot[96];
 static u8 sOutlStyle = 0xFF;   /* font the sheet holds */
@@ -1400,13 +1400,15 @@ static void outl_bake(void) {
     for (i = 0; i < OUTL_N; i++) {
         s32 idx = (s32) sOutlCharset[i] - 32;
         s32 ti = sTuxieMap[idx];
+        const u8 *bmp = NULL;  /* the 1-bit fonts; '/' has no usable TUXIE glyph */
         u16 m[OUTL_H + 2];     /* ink, shifted by 1 in both directions */
-        if (gPgfxStyle != PGFX_STYLE_MODERN && ti < 0) continue;
+        if (gPgfxStyle == PGFX_STYLE_MODERN)       bmp = sFontOrbitron[idx];
+        else if (sOutlCharset[i] == '/' || ti < 0) bmp = sFontBmp[idx];
         for (y = 0; y < OUTL_H + 2; y++) m[y] = 0;
         for (y = 0; y < 8; y++) {
             for (x = 0; x < 8; x++) {
-                s32 ink = (gPgfxStyle == PGFX_STYLE_MODERN)
-                        ? ((sFontOrbitron[idx][y] >> (7 - x)) & 1)
+                s32 ink = (bmp != NULL)
+                        ? ((bmp[y] >> (7 - x)) & 1)
                         : (sTuxieTex[ti][y * 16 + x] & 1);
                 if (ink) m[y + 1] |= 1 << (x + 1);
             }
