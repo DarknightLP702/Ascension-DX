@@ -3,11 +3,11 @@
  *
  * Navigation:
  *   DPAD-Down (outside menu) = open
- *   DPAD-Up/Down = scroll items
- *   A = toggle / cycle / enter submenu / run action
- *   C-Right = cycle forward / INT +
- *   C-Left = cycle backward / INT -
- *   B = back / close
+ *   DPAD-Up/Down = choose a row
+ *   DPAD-Left/Right (or C-Left/Right) = change the value, held = faster;
+ *                Right also opens a row with an arrow
+ *   A = switch / next value / open / run (deleting things asks once more)
+ *   B = back / close, L = close
  *   R = switch SETTINGS <-> LEVEL SELECT
  */
 #include "config.h"
@@ -90,6 +90,7 @@
 
 /* Frames remaining to show the "APPLIED!" footer message after an A-apply. */
 static s32 sApplyMsgTimer = 0;
+static const char *sApplyMsg = "APPLIED";
 
 /* when a direct-apply onChange (e.g. a SAVEFILE selector) actually wrote
    the save, gSfApplied is set — give the same jingle + footer feedback the old
@@ -97,6 +98,7 @@ static s32 sApplyMsgTimer = 0;
 static void sf_applied_feedback(void) {
     if (gSfApplied) {
         play_sound(SOUND_MENU_MARIO_CASTLE_WARP2, gGlobalSoundSource);
+        sApplyMsg = "APPLIED";
         sApplyMsgTimer = 60;   /* ~2s @30fps */
         gSfApplied = 0;
     }
@@ -174,7 +176,6 @@ static s32 sActiveCategory = 0;
 #define STYPE_ACTION  3   /* A calls action */
 #define STYPE_LABEL   4   /* display only */
 #define STYPE_HEADER  6   /* group title inside a list, the cursor skips it */
-#define STYPE_PRESET  5   /* settings preset slot: A=save, C-Up=load, Z-hold=clear */
 
 typedef struct {
     const char       *name;
@@ -203,6 +204,7 @@ static const SubItem *sVisList[MAX_VIS];
 static s32 sVisCount    = 0;
 static s32 sSubCursor   = 0;
 static s32 sSubScrollOff= 0;
+static const SubItem *sConfirm = NULL;   /* the action that waits for a second A */
 
 /* The way back out of nested pages: every enter pushes, B pops. */
 #define NAV_DEPTH 4
@@ -789,17 +791,13 @@ static const SubItem sInputItems[] = {
 #define N_SAVEFILE_ITEMS (s32)(sizeof(sSavefileItems)/sizeof(sSavefileItems[0]))
 
 /* ---------------------------------------------------------------------------
-   PRESETS submenu — 3 full settings images in EEPROM (slot id in imin):
-   A = store the current settings, C-Up = load (empty slot = boot defaults),
-   Z held 0.5 s = clear the slot.
+   PRESETS submenu. The own settings are one slot of the settings store.
    --------------------------------------------------------------------------- */
-/* Slot 3 = virtual RESET preset: load-only (C-Up) — restores the boot
-   defaults (= vanilla settings). Not saveable, not clearable, no EEPROM. */
-#define PRESET_SLOT_RESET 3
+#define PRESET_SLOT_CUSTOM 2
+static s32 sPresetVis = 0;   /* own settings are stored */
 
-/* PRAC + STAGERTA are now hard-coded ON/OFF presets — selecting ON with
-   C-Right/C-Left loads the fixed config immediately (no A-save, no C-Up-load).
-   Only CUSTOM is still a saveable EEPROM slot. */
+/* PRAC + STAGERTA are now hard-coded ON/OFF presets, selecting ON
+   loads the fixed config immediately. */
 static s32 gPracPreset    = 0;
 static s32 gStageRtaPreset = 0;
 
@@ -869,10 +867,42 @@ static void preset_stagerta_apply(void) {
 #endif
 }
 
+static void menu_done(const char *msg) {
+    sApplyMsg      = msg;
+    sApplyMsgTimer = 60;
+    menu_sfx(SOUND_MENU_STAR_SOUND);
+}
+static void preset_save_action(void) {
+    if (settings_preset_save(PRESET_SLOT_CUSTOM) == 0) menu_done("SAVED");
+    else menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+}
+static void preset_load_action(void) {
+    if (settings_preset_load(PRESET_SLOT_CUSTOM) == 0) {
+        gPracPreset = 0; gStageRtaPreset = 0;
+        settings_mark_dirty();
+        menu_done("LOADED");
+    } else {
+        menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+    }
+}
+static void preset_delete_action(void) {
+    if (settings_preset_clear(PRESET_SLOT_CUSTOM) == 0) menu_done("DELETED");
+    else menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+}
+static void reset_all_action(void) {
+    settings_apply_defaults();
+    gPracPreset = 0; gStageRtaPreset = 0;
+    settings_mark_dirty();
+    menu_done("ALL SETTINGS RESET");
+}
 static const SubItem sPresetItems[] = {
+    { "READY MADE", STYPE_HEADER },
     { "PRAC",     STYPE_TOGGLE, &gPracPreset,     0,0, 0, NULL, NULL, NULL, 0, preset_prac_apply },
     { "STAGERTA", STYPE_TOGGLE, &gStageRtaPreset, 0,0, 0, NULL, NULL, NULL, 0, preset_stagerta_apply },
-    { "CUSTOM",   STYPE_PRESET, NULL, 2,0, 0, NULL, NULL, NULL, 0 }
+    { "YOUR OWN", STYPE_HEADER },
+    { "SAVE SETTINGS", STYPE_ACTION, NULL, 0,0, 0, NULL, preset_save_action,   NULL, 0 },
+    { "LOAD SETTINGS", STYPE_ACTION, NULL, 0,0, 0, NULL, preset_load_action,   &sPresetVis, 0 },
+    { "DELETE SAVED",  STYPE_ACTION, NULL, 0,0, 0, NULL, preset_delete_action, &sPresetVis, 0 }
 };
 #define N_PRESET_ITEMS (s32)(sizeof(sPresetItems)/sizeof(sPresetItems[0]))
 
@@ -880,7 +910,7 @@ static const SubItem sSettingsItems[] = {
     { "PRESETS",   STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PRESETS, 0 },
     { "MUSIC",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MUSIC,   0 },
     { "MENU",      STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MENUCFG, 0 },
-    { "RESET ALL", STYPE_PRESET, NULL, PRESET_SLOT_RESET,0, 0, NULL, NULL, NULL, 0 }
+    { "RESET ALL", STYPE_ACTION, NULL, 0,0, 0, NULL, reset_all_action, NULL, 0 }
 };
 #define N_SETTINGS_ITEMS (s32)(sizeof(sSettingsItems)/sizeof(sSettingsItems[0]))
 
@@ -1455,6 +1485,7 @@ static void build_vis_list(void) {
     sGhostSaveVis = (gGhostsEnabled && gGhostRecordOn) ? 1 : 0;
     sGhostFullVis = (gGhostsEnabled && gGhostRaceRender == GHOST_RENDER_FULL) ? 1 : 0;
 #endif
+    sPresetVis = settings_preset_used(PRESET_SLOT_CUSTOM);
     page_list(sPage, &items, &count);
     sVisCount = 0;
     for (i = 0; i < count && sVisCount < MAX_VIS; i++) {
@@ -1491,6 +1522,7 @@ static void sub_move(s32 dir) {
 /* Enter the nested page declared on a CYCLE item (e.g. DISPLAY -> ACTIONS),
    remembering the parent page and its cursor for B. */
 static void enter_sub_page(s32 page) {
+    sNavActive = 0;   /* a held Right must not go on in the new page */
     if (sNavDepth < NAV_DEPTH) {
         sNavStack[sNavDepth].page   = sPage;
         sNavStack[sNavDepth].cursor = sSubCursor;
@@ -1670,6 +1702,11 @@ static void reset_category(s32 cat) {
 /* ---------------------------------------------------------------------------
    Submenu update
    --------------------------------------------------------------------------- */
+static s32 action_asks(const SubItem *it) {
+    if (it->action == preset_save_action) return sPresetVis;   /* would overwrite */
+    return it->action == preset_delete_action || it->action == reset_all_action;
+}
+
 static void update_submenu(void) {
     u16 p = gPlayer1Controller->buttonPressed;
     u16 d = gPlayer1Controller->buttonDown;
@@ -1748,54 +1785,9 @@ static void update_submenu(void) {
     if (sVisCount == 0) return;
     cur = sVisList[sSubCursor];
 
-#if PRACTICE_ENABLE_SETTINGS
-    if (cur->stype == STYPE_PRESET) {
-        static s32 sPresetZHold = 0;
-        /* virtual RESET slot — C-Up only, restores the boot defaults
-           (= vanilla settings). A/Z deliberately just buzz. */
-        if (cur->imin == PRESET_SLOT_RESET) {
-            if (p & A_BUTTON) menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-            if (p & U_CBUTTONS) {
-                settings_apply_defaults();
-                gPracPreset = 0; gStageRtaPreset = 0;   /* clear hard presets */
-                settings_mark_dirty();
-                menu_sfx(SOUND_MENU_STAR_SOUND);
-            }
-            return;
-        }
-        if (p & A_BUTTON) {           /* store current settings */
-            if (settings_preset_save(cur->imin) == 0) {
-                menu_sfx(SOUND_MENU_STAR_SOUND);
-            } else {
-                menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-            }
-        }
-        if (p & U_CBUTTONS) {         /* load (empty = defaults) */
-            if (settings_preset_load(cur->imin) == 0) {
-                gPracPreset = 0; gStageRtaPreset = 0;   /* a CUSTOM/other load
-                                                            turns the hard presets off */
-                settings_mark_dirty();
-                menu_sfx(SOUND_MENU_STAR_SOUND);
-            } else {
-                menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-            }
-        }
-        if (d & Z_TRIG) {             /* hold 0.5 s = clear slot */
-            if (++sPresetZHold == ZHOLD_FRAMES) {
-                settings_preset_clear(cur->imin);
-                menu_sfx(SOUND_MENU_PAUSE);
-            }
-        } else {
-            sPresetZHold = 0;
-        }
-        return;   /* presets consume all item input */
-    }
-#endif
-
-    /* A is ONLY for going deeper: enter a nested page (e.g. DISPLAY=ACTIONS, or a
-       CUSTOMIZE child list) or run an ACTION item. It does NOT toggle/cycle/adjust
-       a normal setting — those are C-Left/C-Right only. (B goes back, DPAD navs.) */
-    if (p & A_BUTTON) {
+    /* A does what the row offers: open a page, run an action, switch or go to the
+       next value. Right opens a page too, as its arrow says. */
+    if ((p & A_BUTTON) || ((p & R_JPAD) && cur->stype == STYPE_LABEL)) {
         /* enterPage with no var = always enter (CUSTOMIZE children); with a var =
            enter only when the cycle sits on enterVal (e.g. DISPLAY=ACTIONS). */
         if (cur->enterPage != 0 && (cur->var == NULL || *cur->var == cur->enterVal)) {
@@ -1812,47 +1804,55 @@ static void update_submenu(void) {
             return;
         }
         if (cur->stype == STYPE_ACTION) {
-            /* Plain action = "hover + A applies" (e.g. 120 STAR FILE). Runs the
-               action and stays in the menu; feedback comes from the gSfApplied
-               block below (no extra menu sfx — the jingle IS the feedback). */
-            if (cur->action) cur->action();
-        } else if (cur->stype == STYPE_CYCLE && cur->action) {
-            /* CYCLE item with an action = "select with C-L/C-R, APPLY with A"
-               (e.g. SAVEFILE presets). A runs the action; it does NOT cycle. */
-            cur->action();
+            /* what cannot be undone asks once more */
+            if (action_asks(cur) && sConfirm != cur) {
+                sConfirm = cur;
+                menu_sfx(SOUND_MENU_CHANGE_SELECT);
+            } else {
+                sConfirm = NULL;
+                if (cur->action) cur->action();
+            }
         } else if ((cur->stype == STYPE_CYCLE || cur->stype == STYPE_TOGGLE)
-                   && cur->onChange) {
-            /* A RE-APPLIES the current selection without changing the value
-               (PRAC/STAGERTA presets, SAVEFILE FOR-n selectors, ...). Lets you
-               re-fire a preset that is already ON, or re-write a savefile state. */
+                   && *cur->var != 0
+                   && ((sPage == PAGE_SUBMENU && sActiveCategory == CAT_SAVE)
+                       || cur->var == &gPracPreset || cur->var == &gStageRtaPreset)) {
+            /* save file states and presets: A applies the shown one again */
             cur->onChange();
             menu_sfx(SOUND_MENU_CHANGE_SELECT);
+        } else if (cur->stype == STYPE_CYCLE || cur->stype == STYPE_TOGGLE) {
+            sub_activate(cur);
         }
-        if (gSfApplied) {
-            /* The castle-warp jingle (same as exiting a course to the lobby)
-               + an "APPLIED!" footer message for feedback. */
-            play_sound(SOUND_MENU_MARIO_CASTLE_WARP2, gGlobalSoundSource);
-            sApplyMsgTimer = 60;   /* ~2s @30fps */
-            gSfApplied = 0;
-        }
+        sf_applied_feedback();
     }
 
-    /* C-Right: cycle forward / toggle / INT increase (NOT actions — those are A). */
-    if (p & R_CBUTTONS) {
+    /* D-pad Left/Right: one value per press; numbers go on while held, faster
+       after a while */
+    if (cur->stype == STYPE_INT) {
+        if (sNavStepL || sNavStepR) {
+            s32 step = (sNavFrames < 30) ? 1 : (sNavFrames < 75) ? 5 : 10;
+            sub_int_change(cur, sNavStepR ? step : -step);
+        }
+    } else if (cur->stype == STYPE_TOGGLE || cur->stype == STYPE_CYCLE) {
+        if (p & R_JPAD)      sub_activate(cur);
+        else if (p & L_JPAD) sub_cycle_back(cur);
+    }
+
+    /* The C buttons do the same. */
+    if ((p & R_CBUTTONS) && cur->stype != STYPE_ACTION) {
         if (cur->stype == STYPE_INT)
             sub_int_change(cur, 1);
-        else if (cur->stype != STYPE_ACTION)
+        else
             sub_activate(cur);
-        if (cur->stype != STYPE_ACTION) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
         sHoldDir = 1; sHoldFrames = 0;
     }
     /* C-Left: cycle back or INT decrease */
-    if (p & L_CBUTTONS) {
+    if ((p & L_CBUTTONS) && cur->stype != STYPE_ACTION) {
         if (cur->stype == STYPE_INT)
             sub_int_change(cur, -1);
         else
             sub_cycle_back(cur);
-        if (cur->stype != STYPE_ACTION) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
         sHoldDir = -1; sHoldFrames = 0;
     }
 
@@ -1943,7 +1943,8 @@ static void update_categories(void) {
     if (sCatCursor < sCatScroll) sCatScroll = sCatCursor;
     if (sCatCursor >= sCatScroll + ROWS_VIS) sCatScroll = sCatCursor - ROWS_VIS + 1;
 
-    if (p & A_BUTTON) {
+    if (p & (A_BUTTON | R_JPAD)) {
+        sNavActive      = 0;
         sActiveCategory = sCatCursor;
         sSubCursor      = 0;
         sSubScrollOff   = 0;
@@ -2849,8 +2850,8 @@ static void update_ghost_browse(void) {
         if (sNavStepU && sGBviewN > 0) { sGBcur = (sGBcur > 0) ? sGBcur - 1 : sGBviewN - 1; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
         if (sNavStepD && sGBviewN > 0) { sGBcur = (sGBcur < sGBviewN - 1) ? sGBcur + 1 : 0; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
     }
-    if (sGBdepth == 2 && (p & (L_CBUTTONS | R_CBUTTONS))) {
-        sGBsort = (p & R_CBUTTONS) ? (sGBsort + 1) % 3 : (sGBsort + 2) % 3;
+    if (sGBdepth == 2 && (p & (L_CBUTTONS | R_CBUTTONS | L_JPAD | R_JPAD))) {
+        sGBsort = (p & (R_CBUTTONS | R_JPAD)) ? (sGBsort + 1) % 3 : (sGBsort + 2) % 3;
         menu_sfx(SOUND_MENU_CHANGE_SELECT);
     }
 #if PRACTICE_ENABLE_GHOSTS
@@ -3141,7 +3142,7 @@ static void render_ghost_browse(void) {
         }
     }
     pgfx_str(MX_LEFT + PGFX_SP + 2, item_y(ROWS_VIS),
-             (sGBsort == 0) ? "C BEST" : (sGBsort == 1) ? "C WORST" : "C NEW");
+             (sGBsort == 0) ? "< BEST >" : (sGBsort == 1) ? "< WORST >" : "< NEW >");
     if (sGBscr > 0)
         pgfx_str(PRACTICE_SCREEN_W / 2 - 4, MY_ITEMS + MY_STEP - 5, "[");
     if (sGBscr + ROWS_VIS < sGBviewN)
@@ -3171,6 +3172,8 @@ void practice_menu_update(void) {
     compute_nav();
 
     p = gPlayer1Controller->buttonPressed;
+
+    if (p & ~A_BUTTON) sConfirm = NULL;   /* any other button calls it off */
 
     /* R: toggle between CATEGORIES and LEVEL SELECT from anywhere (not while
        the reposition editor owns the input) */
@@ -3264,6 +3267,7 @@ void practice_menu_update(void) {
 #endif
 #if PRACTICE_ENABLE_VALUES
     else if (sPage == PAGE_VALUES_CUSTOM) {
+        p |= (p >> 8) & 0xF;   /* the D-pad does the same as the C buttons */
         values_custom_input(p, gPlayer1Controller->buttonDown);
         if (p & (U_CBUTTONS | D_CBUTTONS | L_CBUTTONS | R_CBUTTONS | Z_TRIG))
             menu_sfx(SOUND_MENU_CHANGE_SELECT);
@@ -3318,9 +3322,12 @@ static s32 item_is_off(const SubItem *it) {
 
 static const char *item_help(const SubItem *it) {
     s32 i;
-    if (it->stype == STYPE_PRESET) {
-        return (it->imin == PRESET_SLOT_RESET) ? "C UP: ALL SETTINGS TO VANILLA"
-                                               : "A SAVE, C UP LOAD, Z CLEAR";
+    if (it == sConfirm) return "PRESS A AGAIN TO DO IT";
+    if (it->stype == STYPE_ACTION) {
+        if (it->action == preset_save_action) return "KEEPS EVERYTHING YOU CHOSE";
+        if (it->action == preset_load_action) return "BACK TO WHAT YOU SAVED";
+        if (it->action == reset_all_action)   return "ALL SETTINGS LIKE AT FIRST";
+        return "";
     }
     for (i = 0; i < N_HELP; i++) {
         if ((it->var != NULL) ? (sHelp[i].var == it->var)
@@ -3328,8 +3335,21 @@ static const char *item_help(const SubItem *it) {
             return sHelp[i].text;
         }
     }
-    if (it->stype == STYPE_INT) return "C LEFT, RIGHT 1  UP, DOWN 10";
+    if (it->stype == STYPE_INT) return "HOLD LEFT OR RIGHT: FASTER";
     return "";
+}
+
+/* values end here, so the right arrow fits behind them */
+#define VAL_R (MX_RIGHT - 12)
+
+/* little arrows around the value under the cursor: Left/Right change it */
+static void value_arrows(s32 w, s32 y, s32 left, s32 right) {
+    s32 mid = ((gPgfxStyle == PGFX_STYLE_SM64) ? 224 - y : PGFX_SY(y) - 4) + 8;
+    s32 i;
+    for (i = 0; i < 5; i++) {
+        if (left)  pgfx_box(VAL_R - w - 10 + i, mid - i, 1, 2 * i + 1, 255, 255, 255, 230);
+        if (right) pgfx_box(VAL_R + 6 + 4 - i, mid - i, 1, 2 * i + 1, 255, 255, 255, 230);
+    }
 }
 
 static void render_submenu(void) {
@@ -3369,27 +3389,25 @@ static void render_submenu(void) {
 
         /* value (right-aligned) */
         if (it->stype == STYPE_TOGGLE && it->var) {
-            pgfx_str_r(MX_RIGHT, y, *it->var ? "ON" : "OFF");
+            pgfx_str_r(VAL_R, y, *it->var ? "ON" : "OFF");
+            if (idx == sSubCursor) value_arrows(pgfx_strw(*it->var ? "ON" : "OFF"), y, 1, 1);
         } else if (it->stype == STYPE_CYCLE && it->var && it->cycleLabels) {
             if (it->enterPage != 0 && *it->var == it->enterVal) {
                 /* this value opens a sub-page: label + a ">" A-enter hint */
                 pgfx_str_r(MX_RIGHT - PGFX_SP * 2, y, it->cycleLabels[*it->var]);
                 pgfx_str_r(MX_RIGHT, y, ">");
             } else {
-                pgfx_str_r(MX_RIGHT, y, it->cycleLabels[*it->var]);
+                pgfx_str_r(VAL_R, y, it->cycleLabels[*it->var]);
+                if (idx == sSubCursor) value_arrows(pgfx_strw(it->cycleLabels[*it->var]), y, 1, 1);
             }
-        } else if (it->stype == STYPE_PRESET) {
-#if PRACTICE_ENABLE_SETTINGS
-            if (it->imin == PRESET_SLOT_RESET) {
-                pgfx_str_r(MX_RIGHT, y, "VANILLA");   /* load-only (C-Up) */
-            } else {
-                pgfx_str_r(MX_RIGHT, y, settings_preset_used(it->imin) ? "SAVED" : "EMPTY");
-            }
-#endif
         } else if (it->stype == STYPE_INT && it->var) {
-            pgfx_int_r(MX_RIGHT, y, *it->var);
+            s32 v = *it->var, w = gPgfxSP;
+            pgfx_int_r(VAL_R, y, v);
+            if (v < 0) { v = -v; w += gPgfxSP; }
+            while (v > 9) { v /= 10; w += gPgfxSP; }
+            if (idx == sSubCursor) value_arrows(w, y, *it->var > it->imin, *it->var < it->imax);
         } else if (it->stype == STYPE_ACTION) {
-            pgfx_str_r(MX_RIGHT, y, "APPLY");   /* hover + A runs it */
+            pgfx_str_r(MX_RIGHT, y, (it == sConfirm) ? "SURE?" : "PRESS A");
         } else if (it->stype == STYPE_LABEL && it->enterPage != 0) {
             pgfx_str_r(MX_RIGHT, y, ">");   /* opens a sub-page */
         }
@@ -3400,7 +3418,7 @@ static void render_submenu(void) {
 
     /* Footer: "APPLIED" for a moment after an A-apply, otherwise the help line */
     if (sApplyMsgTimer > 0) {
-        menu_footer("APPLIED");
+        menu_footer(sApplyMsg);
         sApplyMsgTimer--;
     } else if (sVisCount > 0) {
         menu_footer(item_help(sVisList[sSubCursor]));
@@ -3463,6 +3481,12 @@ static void render_levelsel(void) {
         } else {
             menu_footer("HOLD Z TO COPY THIS PLACE");
         }
+    } else {
+#if PRACTICE_ENABLE_GHOSTS
+        menu_footer(gGhostsEnabled ? "A: GO  B: CLOSE  R: GHOSTS" : "A: GO  B: CLOSE  R: MENU");
+#else
+        menu_footer("A: GO  B: CLOSE  R: MENU");
+#endif
     }
 }
 
