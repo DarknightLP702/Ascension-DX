@@ -3,6 +3,7 @@
    compiles to nothing so no practice symbol can leak into the pure base. */
 #if PRACTICE_ROM
 #include "practice_gfx.h"
+#include "../print.h"   /* GLYPH_STAR */
 #include "../game_init.h"
 #include "../memory.h"
 #include "../segment2.h"

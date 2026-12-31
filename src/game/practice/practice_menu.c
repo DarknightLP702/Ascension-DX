@@ -989,7 +989,7 @@ static const HelpDef sHelp[] = {
     { &gFadeTimerOn, 0, "TIME WHEN THE SCREEN FADES" },
     { &gSectionTimerOn, 0, "KEEPS RUNNING IN SUBAREAS" },
     { &gRealtimerOn, 0, "COUNTS LAG TOO" },
-    { &gRtaTimerOn, 0, "FROM STAR TO STAR" },
+    { &gRtaTimerOn, 0, "TIME FROM THE STAR SELECT" },
 #endif
     { NULL, PAGE_MISC_TIMER, "SHOWS THE TIME OF A MOVE" },
     { &gAttemptsOn, 0, "COUNTS TRIES" },
