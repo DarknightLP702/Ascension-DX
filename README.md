@@ -1,6 +1,6 @@
 ![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
-# Ascension DX v1.2.5
+# Ascension DX v1.3.0
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
 [Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
@@ -8,7 +8,7 @@ A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart
 It takes a few minutes to set up: see the [quick start](#quick-start).
 
 ## What it does
-- **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios.
+- **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios, attempt counter.
 - **Ghosts:** record, replay and race them, stored on SD (console) or on your PC (emulator).
 - **Pets:** seven creatures from the game follow you through every level.
 - **Customize:** HUD, fonts, Mario colours with their shadows, cap letter, presets that stay saved.
