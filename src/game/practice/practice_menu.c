@@ -796,76 +796,65 @@ static const SubItem sInputItems[] = {
 #define PRESET_SLOT_CUSTOM 2
 static s32 sPresetVis = 0;   /* own settings are stored */
 
-/* PRAC + STAGERTA are now hard-coded ON/OFF presets, selecting ON
-   loads the fixed config immediately. */
+/* PRAC + STAGERTA: ready made settings over the vanilla look. The own settings
+   wait in practice_settings.c and come back with OFF. The two rows show
+   gPresetOn, see build_vis_list. */
 static s32 gPracPreset    = 0;
 static s32 gStageRtaPreset = 0;
 
-/* PRAC preset: race/practice loadout. */
-static void preset_prac_apply(void) {
-    if (!gPracPreset) { return; }   /* OFF = no-op */
-    gStageRtaPreset = 0;            /* the two presets are mutually exclusive */
-#if PRACTICE_ENABLE_SETTINGS
-    settings_apply_defaults();      /* everything = standard boot first */
-#endif
-    gPracPreset = 1;               /* (defaults reset cleared our own toggle) */
+void practice_menu_preset_config(s32 which) {
+    settings_preset_begin(which);
+    if (which == 1) {
 #if PRACTICE_ENABLE_TIMER
-    gTimerEnabled     = 1;
-    gTimerDisplayMode = TIMER_DISP_GRABX;
-    gFadeTimerOn      = 1;
-    gSectionTimerOn   = 1;
-    gRtaTimerOn       = 0;
+        gTimerEnabled     = 1;
+        gTimerDisplayMode = TIMER_DISP_GRABX;
+        gFadeTimerOn      = 1;
+        gSectionTimerOn   = 1;
+        gRtaTimerOn       = 0;
 #endif
 #if PRACTICE_ENABLE_LEVEL_RESET
-    gLResetEnabled = 1;
-    gResetMode     = 0;            /* LEVEL */
+        gLResetEnabled = 1;
+        gResetMode     = 0;            /* LEVEL */
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
-    gSavestatesEnabled   = 1;
-    gSavestateLoadMethod = 1;      /* 4x C */
+        gSavestatesEnabled   = 1;
+        gSavestateLoadMethod = 1;      /* 4x C */
 #endif
-    gStagePengu = STAGE_PENGU_SMALL;   /* CCM thin penguin */
+        gStagePengu = STAGE_PENGU_SMALL;   /* CCM thin penguin */
 #if PRACTICE_ENABLE_VALUES
-    gValPosOn = 0;                 /* POS XYZ off */
-    gValCamOn = 0;                 /* CAM INFO off */
+        gValCamOn = 0;                 /* CAM INFO off */
 #endif
+    } else {
+#if PRACTICE_ENABLE_TIMER
+        gRtaTimerOn = 1;
+#endif
+#if PRACTICE_ENABLE_LEVEL_RESET
+        gLResetEnabled = 1;
+        gResetMode     = 2;            /* STAR-SEL */
+#endif
+    }
 #if PRACTICE_ENABLE_MISC_COLORS
-    gStarColPreset = MCOL_YELLOW;  /* CUSTOMIZE > STARS = YELLOW */
+    gStarColPreset = MCOL_YELLOW;      /* collected stars yellow, not blue */
     misc_colors_star_preset_changed();
-#endif
-    /* 120 STAR FILE on (applies the full file). */
-    gSfFileSel = 1;
-    sf_change_file();
-#if PRACTICE_ENABLE_SETTINGS
-    settings_mark_dirty();
 #endif
 }
 
-/* STAGERTA preset: stage-RTA loadout. */
-static void preset_stagerta_apply(void) {
-    if (!gStageRtaPreset) { return; }
-    gPracPreset = 0;
-#if PRACTICE_ENABLE_SETTINGS
-    settings_apply_defaults();      /* everything = standard boot first */
-#endif
-    gStageRtaPreset = 1;
-#if PRACTICE_ENABLE_TIMER
-    gRtaTimerOn = 1;
-#endif
-#if PRACTICE_ENABLE_LEVEL_RESET
-    gLResetEnabled = 1;
-    gResetMode     = 2;            /* STAR-SEL */
-#endif
-#if PRACTICE_ENABLE_MISC_COLORS
-    gStarColPreset = MCOL_YELLOW;  /* CUSTOMIZE > STARS = YELLOW */
-    misc_colors_star_preset_changed();
-#endif
-    gSfFileSel = 1;                /* 120 STAR FILE on */
-    sf_change_file();
-#if PRACTICE_ENABLE_SETTINGS
+static void menu_done(const char *msg);
+static void preset_switch(s32 which, s32 on) {
+    s32 jump = gPracticeStarJump;
+    if (on) {
+        practice_menu_preset_config(which);
+        gSfFileSel = 1;                /* 120 STAR FILE on (applies the full file) */
+        sf_change_file();
+    } else if (gPresetOn == which) {
+        settings_preset_end();
+        menu_done("YOUR SETTINGS ARE BACK");
+    }
+    if (jump && !gPracticeStarJump) star_jump_changed();
     settings_mark_dirty();
-#endif
 }
+static void preset_prac_apply(void)     { preset_switch(1, gPracPreset); }
+static void preset_stagerta_apply(void) { preset_switch(2, gStageRtaPreset); }
 
 static void menu_sfx(s32 sound);
 static void menu_done(const char *msg) {
@@ -879,7 +868,7 @@ static void preset_save_action(void) {
 }
 static void preset_load_action(void) {
     if (settings_preset_load(PRESET_SLOT_CUSTOM) == 0) {
-        gPracPreset = 0; gStageRtaPreset = 0;
+        gPresetOn = 0;
         settings_mark_dirty();
         menu_done("LOADED");
     } else {
@@ -892,7 +881,7 @@ static void preset_delete_action(void) {
 }
 static void reset_all_action(void) {
     settings_apply_defaults();
-    gPracPreset = 0; gStageRtaPreset = 0;
+    gPresetOn = 0;
     settings_mark_dirty();
     menu_done("ALL SETTINGS RESET");
 }
@@ -1487,6 +1476,8 @@ static void build_vis_list(void) {
     sGhostFullVis = (gGhostsEnabled && gGhostRaceRender == GHOST_RENDER_FULL) ? 1 : 0;
 #endif
     sPresetVis = settings_preset_used(PRESET_SLOT_CUSTOM);
+    gPracPreset     = gPresetOn == 1;
+    gStageRtaPreset = gPresetOn == 2;
     page_list(sPage, &items, &count);
     sVisCount = 0;
     for (i = 0; i < count && sVisCount < MAX_VIS; i++) {
@@ -1815,9 +1806,8 @@ static void update_submenu(void) {
             }
         } else if ((cur->stype == STYPE_CYCLE || cur->stype == STYPE_TOGGLE)
                    && *cur->var != 0
-                   && ((sPage == PAGE_SUBMENU && sActiveCategory == CAT_SAVE)
-                       || cur->var == &gPracPreset || cur->var == &gStageRtaPreset)) {
-            /* save file states and presets: A applies the shown one again */
+                   && sPage == PAGE_SUBMENU && sActiveCategory == CAT_SAVE) {
+            /* save file states: A applies the shown one again */
             cur->onChange();
             menu_sfx(SOUND_MENU_CHANGE_SELECT);
         } else if (cur->stype == STYPE_CYCLE || cur->stype == STYPE_TOGGLE) {
@@ -1927,7 +1917,7 @@ static void update_categories(void) {
     if (d & Z_TRIG) {
         if (++sZHold == ZHOLD_FRAMES) {
             settings_apply_defaults();
-            gPracPreset = 0; gStageRtaPreset = 0;
+            gPresetOn = 0;
             settings_mark_dirty();
             menu_sfx(SOUND_MENU_PAUSE);
         }
@@ -3329,6 +3319,9 @@ static const char *item_help(const SubItem *it) {
         if (it->action == preset_load_action) return "BACK TO WHAT YOU SAVED";
         if (it->action == reset_all_action)   return "ALL SETTINGS LIKE AT FIRST";
         return "";
+    }
+    if ((it->var == &gPracPreset || it->var == &gStageRtaPreset) && *it->var) {
+        return "OFF BRINGS YOUR SETTINGS BACK";
     }
     for (i = 0; i < N_HELP; i++) {
         if ((it->var != NULL) ? (sHelp[i].var == it->var)

@@ -89,6 +89,10 @@ extern s32 gMiscColorsHot;    /* misc_colors.c (hot mirror) */
    tail follows, closed by its own checksum in the last two bytes. */
 #define PSET_OLD_SIZE   384
 #define PSET_BIG_TAG    8             /* 512 / 64 */
+/* DX 1.4, single bytes in the tail; 0 = the default, as in older blocks */
+#define PSET_TAIL_LRESET 448          /* 1 = L RESET off */
+#define PSET_TAIL_POS    449          /* POS XYZ */
+#define PSET_TAIL_PRESET 450          /* ready made preset that is on (gPresetOn) */
 #define PSET_HUD_SLOTS  32            /* reserved HUD-offset slots */
 
 /* ---------------------------------------------------------------------------
@@ -224,7 +228,7 @@ typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
-typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_BUF_SIZE - 2) ? 1 : -1];
+typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_LRESET) ? 1 : -1];
 #endif
 
 static s32 pset_len(const u8 *buf) {
@@ -240,6 +244,24 @@ static u16 pset_checksum(const u8 *p, s32 n) {
 
 extern s32 gPracticeUkikiCap, gPracticeFollower, gPracticeHoldItem, gPracticeStarJump;   /* practice_menu.c */
 extern s32 gPracticeKeepCap, gValFpsOn, gPetEmblemChar;
+
+/* size tag and checksums, once everything else is in buf */
+static void pset_seal(u8 *buf) {
+    s32 i;
+    u16 ck;
+    buf[5] = 0;
+    for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE - 2; i++) {
+        if (buf[i] != 0) buf[5] = PSET_BIG_TAG;
+    }
+    ck = pset_checksum(buf + 8, PSET_OLD_SIZE - 8);
+    buf[6] = (u8)(ck >> 8);
+    buf[7] = (u8) ck;
+    if (buf[5] == PSET_BIG_TAG) {
+        ck = pset_checksum(buf + PSET_OLD_SIZE, PSET_BUF_SIZE - 2 - PSET_OLD_SIZE);
+        buf[PSET_BUF_SIZE - 2] = (u8)(ck >> 8);
+        buf[PSET_BUF_SIZE - 1] = (u8) ck;
+    }
+}
 
 /* pack the live settings into buf (PSET_BUF_SIZE bytes) */
 static void pset_pack(u8 *buf) {
@@ -330,21 +352,13 @@ static void pset_pack(u8 *buf) {
         buf[n++] = (u8) gHudOffY[i];
     }
 #endif
-    for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE - 2; i++) {
-        if (buf[i] != 0) buf[5] = PSET_BIG_TAG;
-    }
-
-    /* checksum over everything after the header (byte 8 onward) */
-    {
-        u16 ck = pset_checksum(buf + 8, PSET_OLD_SIZE - 8);
-        buf[6] = (u8)(ck >> 8);
-        buf[7] = (u8) ck;
-        if (buf[5] == PSET_BIG_TAG) {
-            ck = pset_checksum(buf + PSET_OLD_SIZE, PSET_BUF_SIZE - 2 - PSET_OLD_SIZE);
-            buf[PSET_BUF_SIZE - 2] = (u8)(ck >> 8);
-            buf[PSET_BUF_SIZE - 1] = (u8) ck;
-        }
-    }
+#if PRACTICE_ENABLE_LEVEL_RESET
+    buf[PSET_TAIL_LRESET] = (u8) !gLResetEnabled;
+#endif
+#if PRACTICE_ENABLE_VALUES
+    buf[PSET_TAIL_POS] = (u8) gValPosOn;
+#endif
+    pset_seal(buf);
     (void) n;
 }
 
@@ -426,6 +440,13 @@ static void pset_unpack(const u8 *buf) {
     }
 #endif
 
+#if PRACTICE_ENABLE_LEVEL_RESET
+    gLResetEnabled = buf[PSET_TAIL_LRESET] != 1;
+#endif
+#if PRACTICE_ENABLE_VALUES
+    gValPosOn = buf[PSET_TAIL_POS] == 1;
+#endif
+
     /* re-arm the color hot mirrors — this unpack may have changed color
        globals from a non-gameplay state (file select / preset load), where the
        menu-open apply path never runs. Both flags self-correct back to 0 on
@@ -490,16 +511,6 @@ s32 settings_save(void) {
     return (status == 0) ? 0 : 2;
 }
 
-s32 settings_load(void) {
-    if (gEepromProbe != EEPROM_TYPE_16K) return 1;
-    if (pset_eep_read(PSET_EEP_BLOCK, 4) != 0) return 2;
-
-    if (!pset_valid(sPsetBuf)) return 3;
-
-    pset_unpack(sPsetBuf);
-    return 0;
-}
-
 /* ---------------------------------------------------------------------------
    Save policy: changes only mark the block dirty; the ONE write happens when
    the menu CLOSES — and only if the packed image actually differs from what
@@ -509,6 +520,86 @@ static s32 sDirty = 0;
 ALIGNED8 static u8 sLastImage[PSET_BUF_SIZE];   /* last stored/loaded block */
 ALIGNED8 static u8 sDefaults[PSET_BUF_SIZE];    /* boot defaults (pre-load) */
 static u8 sPresetUsed[3];                       /* slot has a valid block */
+
+/* ---------------------------------------------------------------------------
+   Ready made presets (PRAC, STAGERTA): while one is on, the own settings wait in
+   sOwn and come back when it goes off. The stored block always holds the own
+   settings plus the preset's number, so a reboot loses nothing either.
+   --------------------------------------------------------------------------- */
+s32 gPresetOn = 0;                              /* 0 none, 1 PRAC, 2 STAGERTA */
+ALIGNED8 static u8 sOwn[PSET_BUF_SIZE];
+ALIGNED8 static u8 sLive[PSET_BUF_SIZE];
+
+/* sound and menu comfort are not part of a preset: they stay as they are */
+static s32 *const sSharedVars[] = {
+    &gAudioMode, &gMenuSound, &gMenuPlayback, &gLevelFullNames,
+#if PRACTICE_ENABLE_SOUND_MUTE
+    &gMuteEnabled, &gMuteSleep,
+#endif
+};
+#define N_SHARED (s32)(sizeof(sSharedVars) / sizeof(sSharedVars[0]))
+static s32 sShared[N_SHARED];
+
+static void shared_keep(void) {
+    s32 i;
+    for (i = 0; i < N_SHARED; i++) sShared[i] = *sSharedVars[i];
+}
+static void shared_put(void) {
+    s32 i;
+    for (i = 0; i < N_SHARED; i++) *sSharedVars[i] = sShared[i];
+}
+
+/* everything to the defaults, the caller then sets what the preset wants */
+void settings_preset_begin(s32 which) {
+    if (gPresetOn == 0) pset_pack(sOwn);
+    shared_keep();
+    settings_apply_defaults();
+    shared_put();
+    gPresetOn = which;
+}
+
+void settings_preset_end(void) {
+    if (gPresetOn == 0) return;
+    shared_keep();
+    pset_unpack(sOwn);
+    shared_put();
+    gPresetOn = 0;
+}
+
+/* the block to store */
+static void settings_image(u8 *buf) {
+    if (gPresetOn == 0) {
+        pset_pack(buf);
+        return;
+    }
+    pset_pack(sLive);
+    shared_keep();
+    pset_unpack(sOwn);
+    shared_put();
+    pset_pack(buf);
+    pset_unpack(sLive);
+    buf[PSET_TAIL_PRESET] = (u8) gPresetOn;
+    pset_seal(buf);
+}
+
+/* a stored block was read into sPsetBuf */
+static void settings_loaded(void) {
+    s32 i, which;
+    for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
+    which = sPsetBuf[PSET_TAIL_PRESET];
+    pset_unpack(sPsetBuf);
+    if (which == 1 || which == 2) practice_menu_preset_config(which);
+}
+
+s32 settings_load(void) {
+    if (gEepromProbe != EEPROM_TYPE_16K) return 1;
+    if (pset_eep_read(PSET_EEP_BLOCK, 4) != 0) return 2;
+
+    if (!pset_valid(sPsetBuf)) return 3;
+
+    settings_loaded();
+    return 0;
+}
 
 void settings_mark_dirty(void) {
     sDirty = 1;
@@ -530,7 +621,7 @@ void settings_flush(void) {
 
 #if PRACTICE_EMU && PRACTICE_ENABLE_GHOSTS
     /* EMU build: persist via the PJ64 plugin bridge (<region>\SETTINGS.BIN). */
-    pset_pack(sPsetBuf);
+    settings_image(sPsetBuf);
     if (img_equal(sPsetBuf, sLastImage)) return;
     for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
     ghost_mbx_submit(GMBX_CMD_SETSAVE, (u32) sPsetBuf & 0x1FFFFFFFu, pset_len(sPsetBuf));
@@ -539,7 +630,7 @@ void settings_flush(void) {
     /* N64/console build: settings in EEPROM 16k. */
     if (gEepromProbe != EEPROM_TYPE_16K) return;
 
-    pset_pack(sPsetBuf);
+    settings_image(sPsetBuf);
     if (img_equal(sPsetBuf, sLastImage)) return;   /* nothing really changed */
 
     {
@@ -670,12 +761,10 @@ static s32 sEmuLoadPending = 0;   /* EMU: SETLOAD armed at boot, applied in _emu
 /* EMU: apply the settings block once the plugin's SETLOAD has filled sPsetBuf.
    Called per frame from practice_main_update. */
 void settings_emu_tick(void) {
-    s32 i;
     if (!sEmuLoadPending) return;               /* only armed in the no-EEPROM path */
     if (gMbxState != 0) return;                 /* still loading */
     if (gMbxCmd == (s32) GMBX_CMD_SETLOAD && gMbxResult == 0 && pset_valid(sPsetBuf)) {
-        pset_unpack(sPsetBuf);
-        for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
+        settings_loaded();
     }
     sEmuLoadPending = 0;   /* no file / invalid -> keep boot defaults */
 }
@@ -704,9 +793,7 @@ void settings_boot_tick(void) {
     return;
 #endif
 
-    if (settings_load() == 0) {
-        for (i = 0; i < PSET_BUF_SIZE; i++) sLastImage[i] = sPsetBuf[i];
-    }
+    settings_load();
 
     /* probe the preset slots once */
     for (i = 0; i < 3; i++) {

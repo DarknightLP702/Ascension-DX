@@ -30,8 +30,14 @@ void settings_flush(void);
 void settings_emu_tick(void);   /* EMU build: apply settings loaded via the plugin bridge */
 #endif
 
-/* presets: 3 slots with full settings images (A=save, C-Up=load, Z-hold=clear);
+/* presets: 3 slots with full settings images (the menu offers one);
    loading an empty slot restores the boot defaults */
+/* PRAC / STAGERTA: begin keeps the own settings and goes to the defaults, end
+   brings the own settings back */
+extern s32 gPresetOn;                 /* 0 none, 1 PRAC, 2 STAGERTA */
+void settings_preset_begin(s32 which);
+void settings_preset_end(void);
+
 s32 settings_preset_used(s32 slot);
 void settings_apply_defaults(void);   /* RESET preset (vanilla defaults) */
 s32 settings_preset_save(s32 slot);
