@@ -6,7 +6,10 @@
    Layout: "DXRB", u16 count, u16 0, then count * { key, stars, u16 frames }.
 
    The same file carries DX's PRESETS > CUSTOM slot behind the table (the PJ64
-   eeprom is too small for it): REC_SIZE bytes of table, then PRESET_SIZE. */
+   eeprom is too small for it): REC_SIZE bytes of table, then PRESET_OLD bytes.
+   The rest of the preset (DX 1.3) sits in the last bytes of the table. The file
+   must not grow: SETLOAD ignores our length and copies all of it, so a longer one
+   would run past the buffer of 1.2.x. */
 #include <ultra64.h>
 #include "config.h"
 #include "ghost.h"
@@ -14,10 +17,13 @@
 #include "ghost_records.h"
 
 #define REC_SIZE  2048                  /* plugin limit is 4096 */
-#define REC_MAX   ((REC_SIZE - 8) / 4)
+#define REC_MAX   ((REC_SIZE - 8) / 4)  /* what 1.2.x may have filled */
 
 #define PRESET_SIZE 512                 /* = PSET_BUF_SIZE */
 #define PRESET_OLD  384                 /* = PSET_OLD_SIZE */
+#define TAIL_SIZE   (PRESET_SIZE - PRESET_OLD)
+#define TAIL_POS    (REC_SIZE - TAIL_SIZE)
+#define REC_NEW_MAX ((TAIL_POS - 8) / 4)
 
 ALIGNED8 static u8 sRec[REC_SIZE + PRESET_SIZE];
 
@@ -59,7 +65,7 @@ void ghost_records_note(s32 course, s32 method, s32 stars, s32 frames) {
     e = rec_find(key, (u8) stars);
     if (e == NULL) {
         n = rec_count();
-        if (n >= REC_MAX) return;
+        if (n >= REC_NEW_MAX) return;
         e = &sRec[8 + n * 4];
         n++;
         sRec[4] = (u8) (n >> 8);
@@ -76,16 +82,18 @@ void ghost_records_note(s32 course, s32 method, s32 stars, s32 frames) {
 
 #if PRACTICE_EMU
 static void rec_submit(u32 cmd) {
-    u32 len = sizeof(sRec);
-    if (cmd == GMBX_CMD_SETSAVE) {      /* keep the 1.2.x file size while we can */
-        s32 i;
-        len = REC_SIZE + PRESET_OLD;
-        for (i = PRESET_OLD; i < PRESET_SIZE; i++) {
-            if (sRec[REC_SIZE + i] != 0) len = sizeof(sRec);
-        }
-    }
     ghost_mbx_next('E', 0);             /* the EU folder, see above */
-    ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, len);
+    ghost_mbx_submit(cmd, (u32) sRec & 0x1FFFFFFFu, REC_SIZE + PRESET_OLD);
+}
+
+/* preset tail: between its place in the file and the full image behind the table */
+static void preset_tail(s32 save) {
+    u8 *file = &sRec[TAIL_POS], *img = &sRec[REC_SIZE + PRESET_OLD];
+    s32 i, fits = rec_count() <= REC_NEW_MAX;
+    for (i = 0; i < TAIL_SIZE; i++) {
+        if (!save)     img[i] = fits ? file[i] : 0;   /* pset_valid checks it */
+        else if (fits) file[i] = img[i];
+    }
 }
 
 static void rec_header(void) {
@@ -121,12 +129,14 @@ void ghost_records_tick(void) {
                 sRec[4] = 0; sRec[5] = 0;
             }
             rec_header();
+            preset_tail(0);
             sState = 2;
         } else {
             sState = 0; sWait = 0;      /* timed out or replaced: ask again */
         }
     } else if (sDirty) {
         sDirty = 0;
+        preset_tail(1);
         rec_submit(GMBX_CMD_SETSAVE);
     }
 #endif

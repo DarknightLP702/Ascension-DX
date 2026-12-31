@@ -83,9 +83,10 @@ extern s32 gMiscColorsHot;    /* misc_colors.c (hot mirror) */
 #define PSET_MAGIC      0x45564F4Cu   /* 'EVOL' */
 #define PSET_VERSION    26            /* v26: + MA_PURPLESWITCH (v25: MA_CAPSWITCH + stage settings) */
 #define PSET_BUF_SIZE   512           /* buffer size, multiple of 8 */
-/* DX 1.3: a block is 384 bytes (the format up to 1.2.5) unless something beyond
-   byte 383 is set; then byte 5 = PSET_BIG_TAG and all 512 bytes count. So old
-   blocks load as they are, and older ROMs still read ours while the tail is empty. */
+/* DX 1.3: bytes 0..383 are the format up to 1.2.5, with its checksum over exactly
+   these bytes, so 1.2.x always reads its part of our blocks. If something beyond
+   byte 383 is set, byte 5 = PSET_BIG_TAG (1.2.x ignores it and writes 0) and the
+   tail follows, closed by its own checksum in the last two bytes. */
 #define PSET_OLD_SIZE   384
 #define PSET_BIG_TAG    8             /* 512 / 64 */
 #define PSET_HUD_SLOTS  32            /* reserved HUD-offset slots */
@@ -223,7 +224,7 @@ typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
-typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_BUF_SIZE) ? 1 : -1];
+typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_BUF_SIZE - 2) ? 1 : -1];
 #endif
 
 static s32 pset_len(const u8 *buf) {
@@ -327,15 +328,20 @@ static void pset_pack(u8 *buf) {
         buf[n++] = (u8) gHudOffY[i];
     }
 #endif
-    for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE; i++) {
+    for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE - 2; i++) {
         if (buf[i] != 0) buf[5] = PSET_BIG_TAG;
     }
 
     /* checksum over everything after the header (byte 8 onward) */
     {
-        u16 ck = pset_checksum(buf + 8, pset_len(buf) - 8);
+        u16 ck = pset_checksum(buf + 8, PSET_OLD_SIZE - 8);
         buf[6] = (u8)(ck >> 8);
         buf[7] = (u8) ck;
+        if (buf[5] == PSET_BIG_TAG) {
+            ck = pset_checksum(buf + PSET_OLD_SIZE, PSET_BUF_SIZE - 2 - PSET_OLD_SIZE);
+            buf[PSET_BUF_SIZE - 2] = (u8)(ck >> 8);
+            buf[PSET_BUF_SIZE - 1] = (u8) ck;
+        }
     }
     (void) n;
 }
@@ -431,16 +437,21 @@ static void pset_unpack(const u8 *buf) {
 #endif
 }
 
-/* 1 = a good block. A 384 byte one gets its tail cleared, so every caller can
+/* 1 = a good block. A missing or damaged tail is cleared, so every caller can
    treat buf as a full PSET_BUF_SIZE image. */
 static s32 pset_valid(u8 *buf) {
     u32 magic = ((u32) buf[0] << 24) | ((u32) buf[1] << 16)
               | ((u32) buf[2] << 8) | (u32) buf[3];
     u16 ck = (u16)(((u16) buf[6] << 8) | buf[7]);
-    s32 i, len = pset_len(buf);
+    s32 i;
     if (magic != PSET_MAGIC || buf[4] != PSET_VERSION
-        || ck != pset_checksum(buf + 8, len - 8)) return 0;
-    for (i = len; i < PSET_BUF_SIZE; i++) buf[i] = 0;
+        || ck != pset_checksum(buf + 8, PSET_OLD_SIZE - 8)) return 0;
+    ck = (u16)(((u16) buf[PSET_BUF_SIZE - 2] << 8) | buf[PSET_BUF_SIZE - 1]);
+    if (buf[5] != PSET_BIG_TAG
+        || ck != pset_checksum(buf + PSET_OLD_SIZE, PSET_BUF_SIZE - 2 - PSET_OLD_SIZE)) {
+        buf[5] = 0;
+        for (i = PSET_OLD_SIZE; i < PSET_BUF_SIZE; i++) buf[i] = 0;
+    }
     return 1;
 }
 
@@ -448,6 +459,19 @@ static s32 pset_valid(u8 *buf) {
    EEPROM I/O (block 64+, only on a 16K part)
    --------------------------------------------------------------------------- */
 ALIGNED8 static u8 sPsetBuf[PSET_BUF_SIZE];
+
+/* read a block into sPsetBuf; the tail only if there is one (12 ms per 8 bytes) */
+static s32 pset_eep_read(s32 block, s32 tries) {
+    s32 status;
+    do {
+        status = osEepromLongRead(&gSIEventMesgQueue, block, sPsetBuf, PSET_OLD_SIZE);
+        if (status == 0 && sPsetBuf[5] == PSET_BIG_TAG) {
+            status = osEepromLongRead(&gSIEventMesgQueue, block + PSET_OLD_SIZE / 8,
+                                      sPsetBuf + PSET_OLD_SIZE, PSET_BUF_SIZE - PSET_OLD_SIZE);
+        }
+    } while (--tries > 0 && status != 0);
+    return status;
+}
 
 s32 settings_save(void) {
     s32 status, tries;
@@ -463,15 +487,8 @@ s32 settings_save(void) {
 }
 
 s32 settings_load(void) {
-    s32 status, tries;
     if (gEepromProbe != EEPROM_TYPE_16K) return 1;
-
-    tries = 4;
-    do {
-        status = osEepromLongRead(&gSIEventMesgQueue, PSET_EEP_BLOCK,
-                                  sPsetBuf, PSET_BUF_SIZE);
-    } while (--tries > 0 && status != 0);
-    if (status != 0) return 2;
+    if (pset_eep_read(PSET_EEP_BLOCK, 4) != 0) return 2;
 
     if (!pset_valid(sPsetBuf)) return 3;
 
@@ -618,12 +635,7 @@ s32 settings_preset_save(s32 slot) {
 s32 settings_preset_load(s32 slot) {
     if (slot < 0 || slot > 2) return 1;
     if (sPresetUsed[slot] && gEepromProbe == EEPROM_TYPE_16K) {
-        s32 status, tries = 4;
-        do {
-            status = osEepromLongRead(&gSIEventMesgQueue, PSET_PRESET_BLOCK(slot),
-                                      sPsetBuf, PSET_BUF_SIZE);
-        } while (--tries > 0 && status != 0);
-        if (status == 0 && pset_valid(sPsetBuf)) {
+        if (pset_eep_read(PSET_PRESET_BLOCK(slot), 4) == 0 && pset_valid(sPsetBuf)) {
             pset_unpack(sPsetBuf);
             return 0;
         }
@@ -695,12 +707,7 @@ void settings_boot_tick(void) {
     for (i = 0; i < 3; i++) {
         sPresetUsed[i] = 0;
         if (gEepromProbe == EEPROM_TYPE_16K) {
-            s32 status, tries = 2;
-            do {
-                status = osEepromLongRead(&gSIEventMesgQueue, PSET_PRESET_BLOCK(i),
-                                          sPsetBuf, PSET_BUF_SIZE);
-            } while (--tries > 0 && status != 0);
-            if (status == 0 && pset_valid(sPsetBuf)) sPresetUsed[i] = 1;
+            if (pset_eep_read(PSET_PRESET_BLOCK(i), 2) == 0 && pset_valid(sPsetBuf)) sPresetUsed[i] = 1;
         }
     }
 }
