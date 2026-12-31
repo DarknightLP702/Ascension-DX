@@ -91,10 +91,11 @@ extern s32 gStageMoat;
 #define STAGE_TOAD_SPAWN   2  /* toad stars un-collected (toads give stars) */
 extern s32 gStageToad;
 
-/* DDD submarine — save flag SAVE_FLAG_DDD_MOVED_BACK. */
+/* DDD submarine, its door, the poles and the exit whirlpool — practice_ddd_sub_flags
+   (hook_shims.c); the save file is not changed. */
 #define STAGE_DDDSUB_OFF     0
-#define STAGE_DDDSUB_SPAWN   1  /* sub present (in the way) — flag clear */
-#define STAGE_DDDSUB_DESPAWN 2  /* sub moved back / gone — flag set */
+#define STAGE_DDDSUB_SPAWN   1  /* as before Bowser 2: sub there, no poles */
+#define STAGE_DDDSUB_DESPAWN 2  /* as after Bowser 2: sub gone, poles there */
 extern s32 gStageDddSub;
 
 /* TTC clock speed — LIVE engine global gTTCSpeedSetting, forced before the TTC

@@ -10,6 +10,7 @@
 #include "../../audio/external.h"
 #include "../../../include/sounds.h"
 #include "practice_gfx.h"
+#include "attempts.h"
 #include "../game_init.h"
 #include "../../../include/PR/os_cont.h"
 
@@ -70,6 +71,7 @@ static const ReposElem sElems[HE_COUNT] = {
     /* HE_VAL_S5 */ { "SLOT 5",    226, 206,  90,  9 },
     /* HE_STICKVAL */ { "STICK VAL",  12,  26,  20, 24 },
     /* HE_TIMER */ { "TIMER",     232, 150,  80, 34 },
+    /* HE_ATTEMPTS */ { "ATTEMPTS",  8, 120,  48,  9 },
 };
 
 /* if/else statt switch: IDO-Jump-Tables im Practice-Segment trafen einen
@@ -109,6 +111,7 @@ static s32 elem_enabled(s32 e) {
 #if PRACTICE_ENABLE_TIMER
     if (e == HE_TIMER)     return gTimerEnabled;
 #endif
+    if (e == HE_ATTEMPTS)  return gAttemptsOn;
     return 0;
 }
 

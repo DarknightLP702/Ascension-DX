@@ -2,6 +2,7 @@
 #define PRACTICE_GHOST_H
 
 #include "../../../include/types.h"
+#include "../../../include/segments.h"   /* the Expansion RAM map */
 
 /* ---------------------------------------------------------------------------
    Ghost System (Phase 2) — record your own runs, then REPLAY (1:1 re-sim) or
@@ -15,7 +16,7 @@
      - Timer code is READ-ONLY.
      - Ghost code/BSS lives in the Practice/Expansion segment (never bump
        SEG_ENGINE). Big buffers sit on a fixed base in the free Expansion-RAM
-       region below SAVESTATE_EXP_BASE.
+       region below SAVESTATE_BASE.
      - Everything lag-optimised: 0 render cost while recording; minimal
        per-frame work; SD I/O only at menu/stop points (M3+).
    --------------------------------------------------------------------------- */
@@ -104,13 +105,9 @@ s32  ghost_file_load_finish(u32 len);    /* parse a .uhg already in the buffer *
 volatile struct GhostMbx_s *ghost_mbx_ptr(void);   /* mailbox for browser LIST */
 
 /* ---------------------------------------------------------------------------
-   Ghost RAM region — fixed base inside the free Expansion-RAM block
-   (0x80436910 .. 0x80680000, ~2.29 MB; map in). Big
-   buffers live here so their addresses are stable and independent of BSS
-   growth, and never collide with the savestate slots at SAVESTATE_EXP_BASE
-   (0x80680000). The buffers are wired up in M1; the map is reserved now.
+   Ghost RAM region at GHOST_BASE (map in include/segments.h). Big buffers live
+   here so their addresses are stable and independent of BSS growth.
    --------------------------------------------------------------------------- */
-#define GHOST_BASE            0x80540000
 #define GHOST_OFF_REC_INPUT   0x000000   /*  64 KB live input stream (16384*4) */
 #define GHOST_OFF_REC_XFORM   0x010000   /* 384 KB live xform stream (16384*24)*/
 #define GHOST_OFF_STARTSTATE  0x070000   /* 176 KB FullSaveState @rec start */
@@ -124,7 +121,7 @@ volatile struct GhostMbx_s *ghost_mbx_ptr(void);   /* mailbox for browser LIST *
 #define GHOST_OFF_AREAEVT     0x135000   /*   8 KB area-change events (1024*8, M4.0)*/
 #define GHOST_OFF_SNDEVT      0x137000   /*  16 KB Mario sound events (2048*8) — replay
                                             the run's real SFX on the race ghost */
-#define GHOST_END             (GHOST_BASE + 0x13B000)  /* 0x8067B000 < 0x80680000 */
+#define GHOST_END             (GHOST_BASE + GHOST_SIZE)
 #define GHOST_STARTSTATE_SIZE 0x02B000   /* room for one full FullSaveState */
 
 /* Max frames a single recording holds (16384 ≈ 9.1 min @30fps). The input and
@@ -187,9 +184,7 @@ typedef struct {
    unchanged). Layout (base GHOST_RACEREC_BASE): xform 384K, input 64K, area 8K, snd 16K =
    472 KB, ending 0x804DE000 < GHOST_GROUP0_COPY 0x80500000. Your run's startstate is
    the loaded one you spawned from (ghost_startstate_ptr), so no 2nd startstate copy.
-   The base sits clear above the practice .noload end (~0x8044c3d0 — verify in
-   sm64.us.map; ~78 KB margin) and below GHOST_GROUP0_COPY. */
-#define GHOST_RACEREC_BASE  0x80468000  /* sm64.ld asserts the practice segment ends below */
+   sm64.ld asserts that the practice segment ends below. */
 #define gGhostXform2   ((GhostXform *)  (GHOST_RACEREC_BASE + 0x000000)) /* 384K 16384*24 */
 #define gGhostInput2   ((GhostInput *)  (GHOST_RACEREC_BASE + 0x060000)) /*  64K 16384*4 */
 #define gGhostAreaEvt2 ((GhostAreaEvt *)(GHOST_RACEREC_BASE + 0x070000)) /*   8K */
@@ -200,8 +195,8 @@ typedef struct {
    gap is free whenever the menu browser is open (no race running), so the parsed browse
    list lives here instead of the practice .noload BSS — which keeps that segment from
    growing up into the fixed race buffers at GHOST_RACEREC_BASE, and lets the online list hold
-   far more than the old 64. Usage: 512*sizeof(GBrowse) (~20K) + 512*4 (~2K). */
-#define GHOST_BROWSE_BASE   0x804DE000
+   far more than the old 64. Usage: 512*sizeof(GBrowse) (~20K) + 512*4 (~2K).
+   Address: GHOST_BROWSE_BASE in include/segments.h. */
 
 /* 2nd-Mario animation DMA target: the race puppet's own anim buffer, so
    set_mario_animation's shared gMarioAnimsBuf is never clobbered by the ghost. */
@@ -215,10 +210,8 @@ typedef struct {
    model DLs reference them at execution time). SIZE = group0's DECOMPRESSED size
    (MIO0 header: 0x35378 ≈ 213 KB — NOT the 0x13260 compressed size; copying only
    the compressed size left the ghost reading garbage past the copy -> RDP hang).
-   Lives in free Expansion RAM below GHOST_BASE: 0x80500000+0x35378=0x80535378 <
-   GHOST_BASE 0x80540000, and the practice segment ends ~0x8044a530 (verified). */
-#define GHOST_GROUP0_COPY  0x80500000
-#define GHOST_GROUP0_SIZE  0x35378
+   Lives in Expansion RAM: 0x80500000+0x35378=0x80535378 <
+   the plugin mailbox at 0x80538000 (asserted in sm64.ld). */
 #define gGhostGroup0Copy   ((u8 *)GHOST_GROUP0_COPY)
 
 /* Playback / file-staging buffer (also used to load a .uhg from SD). */

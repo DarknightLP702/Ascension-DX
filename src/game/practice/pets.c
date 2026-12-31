@@ -32,12 +32,11 @@
 #include "cap_emblem.h"
 
 
-#define PET_POOL        0x804E4000      /* above the ghost browser list, to 0x80500000 */
-#define PET_SLOT_SIZE   0x0E000         /* two slots: hand and follower */
+#define PET_SLOT_SIZE   (PET_POOL_SIZE / 2)     /* two slots: hand and follower */
 /* load-time scratch: the ghost's tinted Mario copy, rebuilt when next needed */
 #define TMP_DATA        (gGhostGroup0Copy + 0x00000)
 #define TMP_GEO         (gGhostGroup0Copy + 0x20000)   /* a group unpacks to 98 KB */
-#define TMP_PACKED      (gGhostGroup0Copy + 0x24000)
+#define TMP_PACKED      ((u8 *) PET_TMP_PACKED)        /* sm64.ld checks the groups fit */
 
 /* frames to wait before overwriting a slot: the RSP may still be drawing it */
 #define SLOT_WAIT 3

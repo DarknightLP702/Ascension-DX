@@ -9,10 +9,14 @@
 #if PRACTICE_EMU
 
 #include "ghost_relay.h"
+#include "../../../include/segments.h"
 
 /* The ROM touches the relay through the UNCACHED alias so the DLL (which doesn't
    model the cache) sees every write immediately — same trick as GHOST_MBX. */
 #define GHOST_RELAY ((volatile GhostRelay *) (0xA0000000u | GREL_PHYS))
+typedef char ghost_relay_check[
+    ((GREL_PHYS | 0x80000000u) == GHOST_RELAY_BASE
+     && GHOST_RELAY_BASE + sizeof(GhostRelay) <= GHOST_BASE) ? 1 : -1];
 
 /* Anti-cheat liveness: the DLL must keep advancing acDllNonce. If it stalls for
    more than this many ticks the plugin is gone / not ours -> recording is refused. */

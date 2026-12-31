@@ -50,8 +50,10 @@
 #if PRACTICE_ENABLE_SAVESTATES
 
 #include "savestates.h"
+#include "../../../include/segments.h"
 #if PRACTICE_ENABLE_HUD_REPOSITION
 #include "hud_reposition.h"
+#include "attempts.h"
 #endif
 #include "practice_gfx.h"
 #if PRACTICE_ENABLE_FRAME_COUNTER
@@ -323,22 +325,13 @@ typedef struct {
 #endif
 } FullSaveState;
 
-/* Expansion Pak base for the savestate slots. the game keeps the retail
-   4 MB map (pool never enters the expansion region); the Pak holds only the
-   practice segment at 0x80400000 (sm64.ld) and these slots at the TOP of RAM
-   (0x80800000 - 0x180000 = 0x80680000 = SEG_PRACTICE_END in segments.h — a
-   linker ASSERT keeps the practice segment below them). */
-#ifdef USE_EXT_RAM
-#define SAVESTATE_EXP_BASE 0x80680000
-#else
-#define SAVESTATE_EXP_BASE 0x80400000
-#endif
-#define sSaveSlots ((FullSaveState *)(SAVESTATE_EXP_BASE))
+/* The slots live in the Expansion Pak, see the map in include/segments.h. */
+#define sSaveSlots ((FullSaveState *)(SAVESTATE_BASE))
 
 /* Compile-time guard: all slots must fit inside the reserved expansion region
    (SAVESTATE_RESERVE in include/segments.h). Negative array size = build error. */
 typedef char practice_savestate_reserve_check[
-    (sizeof(FullSaveState) * PRACTICE_SAVESTATE_SLOTS <= 0x180000) ? 1 : -1];
+    (sizeof(FullSaveState) * PRACTICE_SAVESTATE_SLOTS <= SAVESTATE_RESERVE) ? 1 : -1];
 
 #if PRACTICE_ENABLE_GHOSTS
 /* The ghost StartState is one full savestate snapshot living in the ghost RAM
@@ -1080,6 +1073,7 @@ void savestate_load(s32 slot) {
     ghost_abort_race();     /* ...and aborts a live race (its world no longer matches) */
 #endif
     if (savestate_restore(&sSaveSlots[slot])) {
+        attempts_state_loaded();
 #if PRACTICE_ENABLE_FRAME_COUNTER
         /* restore the dust-frame counter to the saved moment (side-array).
            Only on a successful load, so an empty / cross-area slot doesn't zero it. */
