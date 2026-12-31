@@ -495,7 +495,9 @@ static const SubItem sMusicItems[] = {
 };
 #define N_MUSIC_ITEMS (s32)(sizeof(sMusicItems)/sizeof(sMusicItems[0]))
 
+s32 gLevelFullNames = 0;
 static const SubItem sMenuCfgItems[] = {
+    { "FULL NAMES", STYPE_TOGGLE, &gLevelFullNames, 0,0, 0, NULL, NULL, NULL, 0, NULL },
     { "MENU SOUND", STYPE_TOGGLE, &gMenuSound,    0,0, 0, NULL, NULL, NULL, 0, NULL },
     { "PLAYBACK",   STYPE_TOGGLE, &gMenuPlayback, 0,0, 0, NULL, NULL, NULL, 0, NULL }
 };
@@ -1018,6 +1020,7 @@ static const HelpDef sHelp[] = {
     { &gPracPreset, 0, "TIMER, STATES, 120 STARS" },
     { &gStageRtaPreset, 0, "RTA TIMER, STAR SELECT RESET" },
     { &gSfFileSel, 0, "ALL 120 STARS IN THIS FILE" },
+    { &gLevelFullNames, 0, "WHOLE NAMES IN LEVEL SELECT" },
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
     { NULL, PAGE_PRESETS, "SAVE OR LOAD ALL SETTINGS" }
@@ -1057,14 +1060,14 @@ static const LvlEntry sLevels[] = {
     { "RR",     LEVEL_RR,               1, WARP_NODE_0A },
     /* Bonus stages (vor den Bowser-Stages) */
     { "PSS",    LEVEL_PSS,              1, WARP_NODE_0A },
-    { "COTMC",  LEVEL_COTMC,            1, WARP_NODE_0A },
+    { "MC",     LEVEL_COTMC,            1, WARP_NODE_0A },
     { "VC",     LEVEL_VCUTM,            1, WARP_NODE_0A },
-    { "SA",     LEVEL_SA,               1, WARP_NODE_0A },
-    { "TOTWC",  LEVEL_TOTWC,            1, WARP_NODE_0A },
+    { "AQUA",   LEVEL_SA,               1, WARP_NODE_0A },
+    { "WC",     LEVEL_TOTWC,            1, WARP_NODE_0A },
     { "CLOUD",  LEVEL_WMOTR,            1, WARP_NODE_0A },
     /* Bowser courses + fight arenas — interleaved so the row-major 2-column grid
        reads LEFT = the stage, RIGHT = its Bowser fight (user spec):
-         TOTWC | CLOUD (above, the two flying bonus stages)
+         WC | CLOUD (above, the two flying bonus stages)
          BITDW | BOWSER 1
          BITFS | BOWSER 2
          BITS | BOWSER 3 */
@@ -1084,6 +1087,20 @@ static const LvlEntry sLevels[] = {
     { "CRTYARD",  LEVEL_CASTLE_COURTYARD, 1, WARP_NODE_01, 0x2 }  /* lobby door, far side -> face courtyard */
 };
 #define N_LEVELS        33
+/* SETTINGS > MENU > FULL NAMES, same order as sLevels; at most 27 characters */
+static const char *const sLevelFull[] = {
+    "BOB-OMB BATTLEFIELD", "WHOMP'S FORTRESS", "JOLLY ROGER BAY", "COOL, COOL MOUNTAIN",
+    "BIG BOO'S HAUNT", "HAZY MAZE CAVE", "LETHAL LAVA LAND", "SHIFTING SAND LAND",
+    "DIRE, DIRE DOCKS", "SNOWMAN'S LAND", "WET-DRY WORLD", "TALL, TALL MOUNTAIN",
+    "TINY-HUGE ISLAND TINY", "TINY-HUGE ISLAND HUGE", "TICK TOCK CLOCK", "RAINBOW RIDE",
+    "PRINCESS'S SECRET SLIDE", "CAVERN OF THE METAL CAP", "VANISH CAP UNDER THE MOAT",
+    "SECRET AQUARIUM", "TOWER OF THE WING CAP", "WING MARIO OVER THE RAINBOW",
+    "BOWSER IN THE DARK WORLD", "BOWSER 1", "BOWSER IN THE FIRE SEA", "BOWSER 2",
+    "BOWSER IN THE SKY", "BOWSER 3",
+    "CASTLE BASEMENT", "CASTLE GROUNDS", "CASTLE UPSTAIRS", "CASTLE LOBBY", "CASTLE COURTYARD"
+};
+typedef char LevelFullFits[(sizeof(sLevelFull) / sizeof(sLevelFull[0]) == N_LEVELS
+                            && sizeof(sLevels) / sizeof(sLevels[0]) == N_LEVELS) ? 1 : -1];
 #define LVL_CUSTOM_IDX  N_LEVELS          /* the CUSTOM pseudo-entry */
 #define LVL_OTHER_IDX   (N_LEVELS + 1)    /* the OTHER> pseudo-entry */
 #define N_SEL           (N_LEVELS + 2)    /* levels + CUSTOM + OTHER */
@@ -1114,7 +1131,8 @@ static const LvlEntry sLevelsOther[] = {
 #define N_OTHER (s32)(sizeof(sLevelsOther)/sizeof(sLevelsOther[0]))
 static s32 sOthCursor = 0;
 static s32 sOthScroll = 0;
-#define LVL_COLS  2
+/* the full names need the whole width */
+#define LVL_COLS  (gLevelFullNames ? 1 : 2)
 #define LVL_TOP   152            /* first row baseline (below page header) */
 /* MARIO 64 font: 1.2x row pitch + fewer rows per page (rest scrolls). Other
    styles keep the vanilla 18/8 grid. Accessors so every call site follows. */
@@ -1178,6 +1196,20 @@ static s32 sCustHasCam = 0;   /* 1 = the current CUSTOM target has a camera snap
 
 #define LVL_ROWS_TOTAL  ((N_SEL + LVL_COLS - 1) / LVL_COLS)
 static s32 lvl_index(void) { return sLvlRow * LVL_COLS + sLvlCol; }
+
+/* FULL NAMES may have changed (menu, preset, reset): keep the same level chosen */
+static void lvl_fix_cursor(void) {
+    static s32 sCols = 2;
+    s32 idx;
+    if (sCols != LVL_COLS) {
+        idx     = sLvlRow * sCols + sLvlCol;
+        sCols   = LVL_COLS;
+        sLvlRow = idx / sCols;
+        sLvlCol = idx % sCols;
+    }
+    if (sLvlRow < sLvlScroll) sLvlScroll = sLvlRow;
+    if (sLvlRow >= sLvlScroll + LVL_VIS) sLvlScroll = sLvlRow - LVL_VIS + 1;
+}
 
 /* ---------------------------------------------------------------------------
    Open / Close
@@ -1953,19 +1985,28 @@ static void update_levelsel(void) {
     u16 d = gPlayer1Controller->buttonDown;
     s32 idx;
 
+    lvl_fix_cursor();
+
     /* DPAD navigation (tap + hold-repeat), row-major 2-column grid with scroll.
        Up/Down wrap: past the top row jumps to the last row and vice versa. */
     if (sNavStepU) { sLvlRow = (sLvlRow > 0) ? sLvlRow - 1 : LVL_ROWS_TOTAL - 1; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
     if (sNavStepD) { sLvlRow = ((sLvlRow + 1) * LVL_COLS < N_SEL) ? sLvlRow + 1 : 0; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
     /* Left/Right wrap between the two columns: left at col 0 jumps to col 1 (if
-       that cell exists on this row) and vice versa. */
-    if (sNavStepL) {
+       that cell exists on this row) and vice versa. With one column they move a
+       page. */
+    if (LVL_COLS == 1) {
+        s32 old = sLvlRow;
+        if (sNavStepL) sLvlRow = (sLvlRow > LVL_VIS) ? sLvlRow - LVL_VIS : 0;
+        if (sNavStepR) sLvlRow = (sLvlRow + LVL_VIS < N_SEL) ? sLvlRow + LVL_VIS : N_SEL - 1;
+        if (sLvlRow != old) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+    }
+    if (LVL_COLS == 2 && sNavStepL) {
         s32 old = sLvlCol;
         if (sLvlCol == 1) sLvlCol = 0;
         else if ((sLvlRow * LVL_COLS + 1) < N_SEL) sLvlCol = 1;   /* wrap to col 1 */
         if (sLvlCol != old) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
     }
-    if (sNavStepR) {
+    if (LVL_COLS == 2 && sNavStepR) {
         s32 old = sLvlCol;
         if (sLvlCol == 0 && (sLvlRow * LVL_COLS + 1) < N_SEL) sLvlCol = 1;
         else sLvlCol = 0;                                        /* wrap to col 0 */
@@ -3005,6 +3046,9 @@ static void gb_render_scope(void) {
 static const char *gb_level_label(s16 level) {
     if (level == LEVEL_VCUTM) return "VC";
     if (level == LEVEL_WMOTR) return "CLOUD";
+    if (level == LEVEL_COTMC) return "MC";
+    if (level == LEVEL_TOTWC) return "WC";
+    if (level == LEVEL_SA)    return "AQUA";
     return ghost_level_abbr(level);
 }
 
@@ -3375,10 +3419,11 @@ static void lvl_append_uint(char *b, s32 *i, s32 v) {
 }
 
 static void render_levelsel(void) {
-    static const s32 colX[LVL_COLS] = { LVL_COL0_X, LVL_COL1_X };
+    static const s32 colX[2] = { LVL_COL0_X, LVL_COL1_X };
     s32 r, c, y, idx, row;
     const char *nm;
 
+    lvl_fix_cursor();
     for (r = 0; r < LVL_VIS; r++) {
         row = sLvlScroll + r;
         y   = LVL_TOP - r * LVL_STEP;
@@ -3387,8 +3432,16 @@ static void render_levelsel(void) {
             if (idx >= N_SEL) continue;
             if (idx == LVL_CUSTOM_IDX)      nm = "CUSTOM";
             else if (idx == LVL_OTHER_IDX)  nm = "OTHER >";
-            else                            nm = sLevels[idx].name;
-            if (sLvlCol == c && sLvlRow == row) menu_cursor(colX[c] - 4, 148, y);
+            else {
+                nm = sLevels[idx].name;
+                /* the wide MARIO 64 font keeps the short name where the long one is too long */
+                if (gLevelFullNames && pgfx_strw(sLevelFull[idx]) <= 306 - (LVL_COL0_X + PGFX_SP + 7)) {
+                    nm = sLevelFull[idx];
+                }
+            }
+            if (sLvlCol == c && sLvlRow == row) {
+                menu_cursor(colX[c] - 4, (LVL_COLS == 1) ? PANEL_W : 148, y);
+            }
             pgfx_str(colX[c] + PGFX_SP + 7, y, nm);
         }
     }

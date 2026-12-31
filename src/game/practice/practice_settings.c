@@ -220,7 +220,7 @@ static s32 *const sByteFields[] = {
 /* compile error once the block is full: header + style, fields, custom addresses,
    HUD slots, reserve tail; and the saved look has to fit the unused HUD slots */
 typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_SLOTS * 4
-                            + 11 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
+                            + 12 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
@@ -319,6 +319,7 @@ static void pset_pack(u8 *buf) {
 #endif
     buf[n++] = (u8) gAttemptsOn;         /* DX 1.3 */
     buf[n++] = (u8) !gPgfxOutline;       /* DX 1.4: 0 = on, also in older saves */
+    buf[n++] = (u8) gLevelFullNames;
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
     n = PSET_OLD_SIZE;
@@ -414,6 +415,7 @@ static void pset_unpack(const u8 *buf) {
 #endif
     gAttemptsOn = buf[n++] == 1;
     gPgfxOutline = buf[n++] != 1;
+    gLevelFullNames = buf[n++] == 1;
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
     n = PSET_OLD_SIZE;
