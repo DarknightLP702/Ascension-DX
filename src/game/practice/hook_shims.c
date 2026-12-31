@@ -136,6 +136,21 @@ void practice_coin_event_hook(UNUSED struct MarioState *m, UNUSED u32 interactTy
 /* 2. Site-jal wraps */
 /* ------------------------------------------------------------------------ */
 
+/* STAGE > DDD SUB. The sub and its door, the poles and the exit whirlpool each ask
+   the save file whether Bowser 2 is beaten; only these three calls get the answer
+   that fits the setting. */
+u32 practice_ddd_sub_flags(void) {
+    u32 flags = save_file_get_flags();
+#if PRACTICE_ENABLE_MENU
+    if (gStageDddSub == STAGE_DDDSUB_SPAWN) {
+        flags &= ~(SAVE_FLAG_HAVE_KEY_2 | SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR);
+    } else if (gStageDddSub == STAGE_DDDSUB_DESPAWN) {
+        flags |= SAVE_FLAG_HAVE_KEY_2;
+    }
+#endif
+    return flags;
+}
+
 void practice_collect_star_or_key(s16 coinScore, s16 starIndex) {
     /* exact star-counter-increment frame = GRAB. usedObj is the star here
      * (interact_star_or_key sets it before this call); its NO_EXIT subtype tells

@@ -515,16 +515,8 @@ static void stage_set_flags(void) {
             }
         }
     }
-    if (gStageDddSub != STAGE_DDDSUB_OFF) {
-        /* The DDD sub (bhv_bowsers_sub_loop) deletes itself when KEY_2 OR
-           UNLOCKED_UPSTAIRS_DOOR is set — so toggle BOTH (works on any file). */
-        u32 subGone = SAVE_FLAG_HAVE_KEY_2 | SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR;
-        if (gStageDddSub == STAGE_DDDSUB_DESPAWN) {
-            sf->flags |= subGone;    /* sub gone */
-        } else {
-            sf->flags &= ~subGone;   /* sub present */
-        }
-    }
+    /* (DDD SUB must not touch the file: the sub follows the Bowser 2 flags, so
+       forcing it here cost the player that progress. See practice_ddd_sub_flags.) */
 }
 
 /* LIVE engine globals (not save flags). Forced right before the affected level's
