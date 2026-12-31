@@ -73,6 +73,14 @@ extern void practice_request_levelsel_warp(s16 level, s16 area, s16 node, s16 ar
 typedef char ghost_input_size_check[(sizeof(GhostInput) == 4)  ? 1 : -1];
 typedef char ghost_xform_size_check[(sizeof(GhostXform) == 24) ? 1 : -1];
 typedef char ghost_areaevt_size_check[(sizeof(GhostAreaEvt) == 8) ? 1 : -1];
+/* the fixed RAM regions (include/segments.h) hold what is written into them */
+typedef char ghost_region_check[
+    (GHOST_OFF_SNDEVT + GHOST_SNDEVT_MAX * (s32) sizeof(GhostSndEvt) <= GHOST_SIZE) ? 1 : -1];
+typedef char ghost_racerec_check[
+    (0x72000 + GHOST_SNDEVT_MAX * (s32) sizeof(GhostSndEvt) <= GHOST_RACEREC_SIZE) ? 1 : -1];
+typedef char ghost_mbx_check[
+    ((GMBX_PHYS | 0x80000000u) == GHOST_MBX_BASE
+     && GHOST_MBX_BASE + sizeof(GhostMbx) <= GHOST_RELAY_BASE) ? 1 : -1];
 
 /* ---------------------------------------------------------------------------
    Persisted settings (defaults). gGhostsEnabled defaults OFF so the feature

@@ -3,7 +3,7 @@
 // The patched entry_point (written into the ROM by tools/practice_patch.py)
 // only PI-DMAs the practice segment to 0x80400000 and jumps here. This code
 // runs FROM the practice segment and finishes the boot:
-// 1. zero the practice segment BSS,
+// 1. zero the BSS of the practice segment and of practice_hi,
 // 2. do the vanilla entry_point work byte-for-byte equivalently
 // (zero main BSS, set $sp, jump to main_func).
 // No stack exists yet — pure asm, only t8/t9/t0/t1/sp are touched (nothing
@@ -22,13 +22,25 @@ glabel practice_entry
     /* ---- zero practice BSS (word steps; linker aligns the bounds) ---- */
     la    $t8, _practiceSegmentNoloadStart
     la    $t9, _practiceSegmentNoloadEnd
-    beq   $t8, $t9, .Lmain_bss
+    beq   $t8, $t9, .Lprac_hi
      nop
 .Lprac_bss:
     sw    $zero, ($t8)
     addiu $t8, $t8, 4
     sltu  $at, $t8, $t9
     bnez  $at, .Lprac_bss
+     nop
+
+.Lprac_hi:
+    la    $t8, _practice_hiSegmentNoloadStart
+    la    $t9, _practice_hiSegmentNoloadEnd
+    beq   $t8, $t9, .Lmain_bss
+     nop
+.Lprac_hi_bss:
+    sw    $zero, ($t8)
+    addiu $t8, $t8, 4
+    sltu  $at, $t8, $t9
+    bnez  $at, .Lprac_hi_bss
      nop
 
 .Lmain_bss:

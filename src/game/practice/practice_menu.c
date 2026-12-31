@@ -2028,6 +2028,7 @@ static char sGBProfName[16];
      +0x100 star masks[64] +0x180 star counts[64] -> ends +0x5A00, far below copy. */
 #define GB_OL_MAX   64
 #define GB_OL_BASE  (GHOST_BROWSE_BASE + GHOST_BROWSE_MAX * (sizeof(GBrowse) + sizeof(s32)))
+typedef char ghost_browse_region_check[(GB_OL_BASE + 0x180 + GB_OL_MAX * 2 <= PET_POOL) ? 1 : -1];
 #define sOlStageLvl ((u8  *)(GB_OL_BASE + 0x000))
 #define sOlStageCnt ((u16 *)(GB_OL_BASE + 0x080))
 #define sOlStarMask ((u8  *)(GB_OL_BASE + 0x100))

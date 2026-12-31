@@ -1351,7 +1351,7 @@ SECTIONS
        audio_init then match the pure build byte-for-byte. The PATCHED
        entry_point (tools/practice_patch.py loader) DMAs this image to
        0x80400000 before the OS boots; practice_entry clears its BSS.
-       Must end below the savestate slots (SEG_PRACTICE_END). */
+       Must end below GHOST_RACEREC_BASE (RAM map in include/segments.h). */
     /* park the segment BEHIND vanilla's REAL data end (0x7CC6C0). Our
        toolchain builds the sound banks slightly SMALLER than retail, so
        __romPos here sits short of where retail data actually ends —
@@ -1380,9 +1380,19 @@ SECTIONS
     END_SEG(practice)
     BEGIN_NOLOAD(practice)
     {
-        BUILD_DIR/src/game/practice*.o(.bss*);
+        BUILD_DIR/src/game/practice*.o(EXCLUDE_FILE(*/practice_gfx.o */cap_emblem.o) .bss*);
     }
     END_NOLOAD(practice)
+
+    /* The two largest .bss users (font, icon and texture caches) go above the
+       savestate slots; practice_entry clears this range too. */
+    . = SEG_PRACTICE_HI;
+    BEGIN_NOLOAD(practice_hi)
+    {
+        BUILD_DIR/src/game/practice/practice_gfx.o(.bss*);
+        BUILD_DIR/src/game/practice/cap_emblem.o(.bss*);
+    }
+    END_NOLOAD(practice_hi)
 #endif
 
     /* Discard everything not specifically mentioned above. */
@@ -1396,8 +1406,25 @@ SECTIONS
     ASSERT((_engineSegmentNoloadEnd <= _framebuffersSegmentNoloadStart), "Error: engine segment extended into framebuffers.")
     ASSERT((_framebuffersSegmentNoloadEnd <= RDRAM_END), "Error: framebuffers segment extended past RDRAM end")
 #if PRACTICE_ROM
-    /* GHOST_RACEREC_BASE (ghost.h): fixed buffers, invisible to the linker otherwise. */
-    ASSERT((_practiceSegmentNoloadEnd <= 0x80468000), "Error: practice segment runs into the ghost race buffers.")
-    ASSERT((_practiceSegmentNoloadEnd <= SEG_PRACTICE_END), "Error: practice segment extended into the savestate slots.")
+    /* The Expansion Pak map from segments.h: the linker is run with
+       --no-check-sections and cannot see the fixed buffers anyway. */
+    ASSERT((_practiceSegmentNoloadEnd <= GHOST_RACEREC_BASE), "Error: practice segment runs into the ghost race buffers.")
+    ASSERT((GHOST_RACEREC_BASE + GHOST_RACEREC_SIZE <= GHOST_BROWSE_BASE), "Error: race buffers run into the ghost browser lists.")
+    ASSERT((PET_POOL + PET_POOL_SIZE <= GHOST_GROUP0_COPY), "Error: pet models run into the tinted Mario copy.")
+    ASSERT((GHOST_GROUP0_COPY + GHOST_GROUP0_SIZE <= GHOST_MBX_BASE), "Error: tinted Mario copy runs into the ghost bridge mailbox.")
+    ASSERT((GHOST_BASE + GHOST_SIZE <= SAVESTATE_BASE), "Error: ghost buffers run into the savestate slots.")
+    ASSERT((SAVESTATE_BASE + SAVESTATE_RESERVE <= SEG_PRACTICE_HI), "Error: savestate slots run into practice_hi.")
+    ASSERT((_practice_hiSegmentNoloadStart == SEG_PRACTICE_HI), "Error: practice_hi is not where segments.h puts it.")
+    ASSERT((_practice_hiSegmentNoloadEnd <= EXPANSION_RAM_END), "Error: practice_hi extended past the end of RAM.")
+    ASSERT((_practice_hiSegmentNoloadEnd - _practice_hiSegmentNoloadStart > 0x10000), "Error: practice_hi is missing its .bss.")
+    /* pets.c unpacks these below the mailbox */
+#define PET_GROUP_FITS(g) \
+    ASSERT((PET_TMP_PACKED + _##g##_mio0SegmentRomEnd - _##g##_mio0SegmentRomStart + 16 <= GHOST_MBX_BASE), "Error: a pet's packed model runs into the ghost bridge mailbox.")
+    PET_GROUP_FITS(group1)
+    PET_GROUP_FITS(group6)
+    PET_GROUP_FITS(group7)
+    PET_GROUP_FITS(group9)
+    PET_GROUP_FITS(group15)
+    PET_GROUP_FITS(group17)
 #endif
 }
