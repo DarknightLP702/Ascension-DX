@@ -442,8 +442,9 @@ void values_custom_render(void) {
     buf[n] = 0;
     pgfx_str(20, 114, buf);
 
-    pgfx_str(20, 88, "C UD BYTE  C LR MOVE");
-    pgfx_str(20, 68, "Z CLEAR  B BACK");
+    pgfx_str(20, 88, "UP, DOWN: CHANGE");
+    pgfx_str(20, 70, "LEFT, RIGHT: MOVE");
+    pgfx_str(20, 52, "Z: CLEAR  B: BACK");
 }
 
 #endif

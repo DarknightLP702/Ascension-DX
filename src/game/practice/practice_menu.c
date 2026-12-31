@@ -3,11 +3,11 @@
  *
  * Navigation:
  *   DPAD-Down (outside menu) = open
- *   DPAD-Up/Down = scroll items
- *   A = toggle / cycle / enter submenu / run action
- *   C-Right = cycle forward / INT +
- *   C-Left = cycle backward / INT -
- *   B = back / close
+ *   DPAD-Up/Down = choose a row
+ *   DPAD-Left/Right (or C-Left/Right) = change the value, held = faster;
+ *                Right also opens a row with an arrow
+ *   A = switch / next value / open / run (deleting things asks once more)
+ *   B = back / close, L = close
  *   R = switch SETTINGS <-> LEVEL SELECT
  */
 #include "config.h"
@@ -23,7 +23,6 @@
 #include "../level_update.h"
 #include "../area.h"
 #include "../ingame_menu.h"   /* reset_dialog_render_state */
-extern void shade_screen(void); /* dims the screen (defined in ingame_menu.c) */
 #include "../../../include/PR/os_cont.h"
 #include "../../../include/level_table.h"
 
@@ -91,6 +90,7 @@ extern void shade_screen(void); /* dims the screen (defined in ingame_menu.c) */
 
 /* Frames remaining to show the "APPLIED!" footer message after an A-apply. */
 static s32 sApplyMsgTimer = 0;
+static const char *sApplyMsg = "APPLIED";
 
 /* when a direct-apply onChange (e.g. a SAVEFILE selector) actually wrote
    the save, gSfApplied is set — give the same jingle + footer feedback the old
@@ -98,6 +98,7 @@ static s32 sApplyMsgTimer = 0;
 static void sf_applied_feedback(void) {
     if (gSfApplied) {
         play_sound(SOUND_MENU_MARIO_CASTLE_WARP2, gGlobalSoundSource);
+        sApplyMsg = "APPLIED";
         sApplyMsgTimer = 60;   /* ~2s @30fps */
         gSfApplied = 0;
     }
@@ -112,7 +113,7 @@ static void sf_applied_feedback(void) {
 #define MY_SEP1  (MY_TOP - 20)
 #define MY_HEAD  (MY_TOP - 20)  /* page header sits directly under the title */
 #define MY_SEP2  (MY_TOP - 38)
-#define MY_ITEMS (MY_TOP - 56)  /* first item row */
+#define MY_ITEMS (MY_TOP - 50)  /* first item row */
 /* MARIO 64 font is taller -> 1.5x row pitch + fewer rows per page (the rest
    scrolls). Every other style keeps the compact vanilla layout. The macros
    resolve to these accessors so all ~20 call sites pick it up automatically. */
@@ -141,9 +142,8 @@ static s32 menu_rows_vis(void) {
 #define PAGE_MUTE_SOUNDS   9   /* MUTE -> per-sound toggle list */
 #define PAGE_LEVELSEL_OTH 10   /* LEVEL SELECT -> OTHER sub-area warps */
 /* (PAGE_MUTE 11 retired — MUTE rows live in PAGE_MUSIC) */
-#define PAGE_DEFINE       12   /* SAVEFILE -> DEFINE (forced start counters) */
+/* (PAGE_DEFINE 12 retired — the rows live in PRACTICE) */
 #define PAGE_INPUT        13   /* HUD -> INPUTS (input display / stick values)*/
-#define PAGE_MISC         14   /* CUSTOMIZE -> MISC (star / coin colors) */
 #define PAGE_STARCOL      15   /* MISC -> STARS color page */
 #define PAGE_COINS        16   /* MISC -> COINS type select */
 #define PAGE_COIN_Y       17   /* COINS -> YELLOW COIN color page */
@@ -157,6 +157,8 @@ static s32 menu_rows_vis(void) {
 #define PAGE_MISC_TIMER   25   /* TIMER > MISC TIMER (per-action event flash) */
 #define PAGE_GHOST_MISCT  26   /* GHOSTS > GHOST HUD > GMISCT (ghost events) */
 #define PAGE_PETS         28   /* CUSTOMIZE > PETS AND ITEMS */
+#define PAGE_VALUES       29   /* HUD > MARIO VALUES */
+#define PAGE_PRESETS      30   /* SETTINGS > PRESETS */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -173,7 +175,7 @@ static s32 sActiveCategory = 0;
 #define STYPE_INT     2   /* C-R +step, C-L -step, clamped [imin..imax] */
 #define STYPE_ACTION  3   /* A calls action */
 #define STYPE_LABEL   4   /* display only */
-#define STYPE_PRESET  5   /* settings preset slot: A=save, C-Up=load, Z-hold=clear */
+#define STYPE_HEADER  6   /* group title inside a list, the cursor skips it */
 
 typedef struct {
     const char       *name;
@@ -202,12 +204,12 @@ static const SubItem *sVisList[MAX_VIS];
 static s32 sVisCount    = 0;
 static s32 sSubCursor   = 0;
 static s32 sSubScrollOff= 0;
+static const SubItem *sConfirm = NULL;   /* the action that waits for a second A */
 
-/* Saved submenu cursor/scroll while a nested page is open,
-   restored when B returns to the parent submenu. */
-static s32 sSavedSubCursor = 0;
-static s32 sSavedSubScroll = 0;
-
+/* The way back out of nested pages: every enter pushes, B pops. */
+#define NAV_DEPTH 4
+static struct { s32 page, cursor, scroll; } sNavStack[NAV_DEPTH];
+static s32 sNavDepth = 0;
 
 /* Hold-repeat state for INT items */
 static s32 sHoldDir     = 0;  /* -1, 0, +1 */
@@ -232,37 +234,40 @@ static const char *const sDispModeLabels[]   = { "ALWAYS", "XCAM", "GRAB", "GRAB
 static void misc_all_changed(void) { timer_misc_all(gMiscAllUi); }
 static const SubItem sMiscTimerItems[] = {
     { "ALL",          STYPE_TOGGLE, &gMiscAllUi,           0,0, 0, NULL, NULL, NULL, 0, misc_all_changed },
-    { "  POLE GRAB",    STYPE_TOGGLE, &gMiscAct[MA_POLEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  TREE GRAB",    STYPE_TOGGLE, &gMiscAct[MA_TREEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  ROLLOUT",      STYPE_TOGGLE, &gMiscAct[MA_ROLLOUT],     0,0, 0, NULL, NULL, NULL, 1 },
+    { "MOVES", STYPE_HEADER },
     { "  DIVE",         STYPE_TOGGLE, &gMiscAct[MA_DIVE],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  ROLLOUT",      STYPE_TOGGLE, &gMiscAct[MA_ROLLOUT],     0,0, 0, NULL, NULL, NULL, 1 },
     { "  DOUBLE JUMP",  STYPE_TOGGLE, &gMiscAct[MA_DOUBLEJUMP],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  TRIPLE JUMP",  STYPE_TOGGLE, &gMiscAct[MA_TRIPLEJUMP],  0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BREAKDANCE",   STYPE_TOGGLE, &gMiscAct[MA_BREAKDANCE],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  LONG JUMP",    STYPE_TOGGLE, &gMiscAct[MA_LONGJUMP],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BOX",          STYPE_TOGGLE, &gMiscAct[MA_BOX],         0,0, 0, NULL, NULL, NULL, 1 },
-    { "  KILL",         STYPE_TOGGLE, &gMiscAct[MA_KILL],        0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BURN",         STYPE_TOGGLE, &gMiscAct[MA_BURN],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  WALL KICK",    STYPE_TOGGLE, &gMiscAct[MA_WALLKICK],    0,0, 0, NULL, NULL, NULL, 1 },
     { "  LEDGE GRAB",   STYPE_TOGGLE, &gMiscAct[MA_LEDGEGRAB],   0,0, 0, NULL, NULL, NULL, 1 },
+    { "  GROUND POUND", STYPE_TOGGLE, &gMiscAct[MA_GROUNDPOUND], 0,0, 0, NULL, NULL, NULL, 1 },
+    { "  KICK",         STYPE_TOGGLE, &gMiscAct[MA_KICK],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BREAKDANCE",   STYPE_TOGGLE, &gMiscAct[MA_BREAKDANCE],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  CLIP",         STYPE_TOGGLE, &gMiscAct[MA_CLIP],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  WATER ENTER",  STYPE_TOGGLE, &gMiscAct[MA_WATER],       0,0, 0, NULL, NULL, NULL, 1 },
     { "  WATER REG",    STYPE_TOGGLE, &gMiscAct[MA_WATERREG],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "OBJECTS", STYPE_HEADER },
+    { "  GRAB",         STYPE_TOGGLE, &gMiscAct[MA_GRAB],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  POLE GRAB",    STYPE_TOGGLE, &gMiscAct[MA_POLEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "  TREE GRAB",    STYPE_TOGGLE, &gMiscAct[MA_TREEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "  DOOR",         STYPE_TOGGLE, &gMiscAct[MA_DOOR],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  ELEVATOR",     STYPE_TOGGLE, &gMiscAct[MA_ELEVATOR],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BOX",          STYPE_TOGGLE, &gMiscAct[MA_BOX],         0,0, 0, NULL, NULL, NULL, 1 },
+    { "  CAP SWITCH",   STYPE_TOGGLE, &gMiscAct[MA_CAPSWITCH],   0,0, 0, NULL, NULL, NULL, 1 },
+    { "  PURPLE SWITCH",STYPE_TOGGLE, &gMiscAct[MA_PURPLESWITCH],0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BCOIN SWITCH", STYPE_TOGGLE, &gMiscAct[MA_BCOINSW],     0,0, 0, NULL, NULL, NULL, 1 },
+    { "  SECRET",       STYPE_TOGGLE, &gMiscAct[MA_SECRET],      0,0, 0, NULL, NULL, NULL, 1 },
     { "  COIN",         STYPE_TOGGLE, &gMiscAct[MA_COIN],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  RED COIN",     STYPE_TOGGLE, &gMiscAct[MA_REDCOIN],     0,0, 0, NULL, NULL, NULL, 1 },
     { "  BLUE COIN",    STYPE_TOGGLE, &gMiscAct[MA_BLUECOIN],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  ELEVATOR",     STYPE_TOGGLE, &gMiscAct[MA_ELEVATOR],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  GROUND POUND", STYPE_TOGGLE, &gMiscAct[MA_GROUNDPOUND], 0,0, 0, NULL, NULL, NULL, 1 },
-    { "  KICK",         STYPE_TOGGLE, &gMiscAct[MA_KICK],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "HITS", STYPE_HEADER },
+    { "  KILL",         STYPE_TOGGLE, &gMiscAct[MA_KILL],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  GOT HIT",      STYPE_TOGGLE, &gMiscAct[MA_HIT],         0,0, 0, NULL, NULL, NULL, 1 },
-    { "  SECRET",       STYPE_TOGGLE, &gMiscAct[MA_SECRET],      0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BCOIN SWITCH", STYPE_TOGGLE, &gMiscAct[MA_BCOINSW],     0,0, 0, NULL, NULL, NULL, 1 },
-    { "  DOOR",         STYPE_TOGGLE, &gMiscAct[MA_DOOR],        0,0, 0, NULL, NULL, NULL, 1 },
-    { "  WATER ENTER",  STYPE_TOGGLE, &gMiscAct[MA_WATER],       0,0, 0, NULL, NULL, NULL, 1 },
-    { "  GRAB",         STYPE_TOGGLE, &gMiscAct[MA_GRAB],        0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BOWSER HIT",   STYPE_TOGGLE, &gMiscAct[MA_BOWSERHIT],   0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BURN",         STYPE_TOGGLE, &gMiscAct[MA_BURN],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  BOWSER GRAB",  STYPE_TOGGLE, &gMiscAct[MA_BOWSERGRAB],  0,0, 0, NULL, NULL, NULL, 1 },
-    { "  CAP SWITCH",   STYPE_TOGGLE, &gMiscAct[MA_CAPSWITCH],   0,0, 0, NULL, NULL, NULL, 1 },
-    { "  PURPLE SWITCH",STYPE_TOGGLE, &gMiscAct[MA_PURPLESWITCH],0,0, 0, NULL, NULL, NULL, 1 }
+    { "  BOWSER HIT",   STYPE_TOGGLE, &gMiscAct[MA_BOWSERHIT],   0,0, 0, NULL, NULL, NULL, 1 }
 };
 #define N_MISCTIMER_ITEMS (s32)(sizeof(sMiscTimerItems)/sizeof(sMiscTimerItems[0]))
 
@@ -278,9 +283,7 @@ static const SubItem sTimerItems[] = {
     { "  SECTION",     STYPE_TOGGLE, &gSectionTimerOn,   0,0, 0, NULL,            NULL, &gTimerEnabled, 1 },
     { "  REALTIMER",   STYPE_TOGGLE, &gRealtimerOn,      0,0, 0, NULL,            NULL, &gTimerEnabled, 1 },
     { "  RTA TIMER",   STYPE_TOGGLE, &gRtaTimerOn,       0,0, 0, NULL,            NULL, NULL,          1 },
-    { "  MISC TIMER",  STYPE_LABEL,  NULL,               0,0, 0, NULL,            NULL, &gTimerEnabled, 1, NULL, PAGE_MISC_TIMER, 0 },
-    { "ATTEMPTS",      STYPE_TOGGLE, &gAttemptsOn,       0,0, 0, NULL,            NULL, NULL,          0 },
-    { "  CLEAR COUNT", STYPE_ACTION, NULL,               0,0, 0, NULL,            attempts_reset_action, &gAttemptsOn, 1 }
+    { "  MISC TIMER",  STYPE_LABEL,  NULL,               0,0, 0, NULL,            NULL, &gTimerEnabled, 1, NULL, PAGE_MISC_TIMER, 0 }
 };
 #define N_TIMER_ITEMS (s32)(sizeof(sTimerItems)/sizeof(sTimerItems[0]))
 
@@ -315,8 +318,9 @@ static const SubItem sHudColorItems[] = {
 };
 #define N_HUDCOLOR_ITEMS (s32)(sizeof(sHudColorItems)/sizeof(sHudColorItems[0]))
 
-/* CUSTOMIZE > HUD Zwischenseite */
+/* HUD > STYLE */
 static const SubItem sCustHudItems[] = {
+    { "OUTLINE",       STYPE_TOGGLE, &gPgfxOutline, 0,0,0, NULL, NULL, NULL, 0 },
     { "FONT",          STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_HUD_COLOR, 0 },
     { "INPUT DISPLAY", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_ID_COLOR,  0 }
 };
@@ -343,33 +347,41 @@ static const SubItem sIdColorItems[] = {
 };
 #define N_IDCOLOR_ITEMS (s32)(sizeof(sIdColorItems)/sizeof(sIdColorItems[0]))
 
-static const SubItem sHudItems[] = {
-    /* Reihenfolge: Inputs, WK, Dust, Lag, FSpeed, VSpeed, Angle, Other,
-       Custom, Reposition (User-Spec) */
-#if PRACTICE_ENABLE_INPUT_DISPLAY
-    { "INPUTS",     STYPE_LABEL,  NULL,                  0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_INPUT, 0 },
-#endif
 #if PRACTICE_ENABLE_VALUES
-    { "WK DISPLAY", STYPE_TOGGLE, &gValWkOn,             0,0, 0, NULL, NULL, NULL, 0 },
-    { "FPS",        STYPE_TOGGLE, &gValFpsOn,      0,0, 0, NULL,           NULL, NULL, 0 },
-    { "DUST",       STYPE_TOGGLE, &gValDustOn,     0,0, 0, NULL,           NULL, NULL, 0 },
-    { "LAG FRAMES", STYPE_CYCLE,  &gValLagSel,     0,0, 3, sValSlotLabels, NULL, NULL, 0, values_sel_lag },
+static const SubItem sValuesItems[] = {
     { "FSPEED",     STYPE_CYCLE,  &gValFSpeedSel,  0,0, 3, sValSlotLabels, NULL, NULL, 0, values_sel_fspeed },
     { "VSPEED",     STYPE_CYCLE,  &gValVSpeedSel,  0,0, 3, sValSlotLabels, NULL, NULL, 0, values_sel_vspeed },
     { "ANGLE",      STYPE_TOGGLE, &gValAngleOn,    0,0, 0, NULL,           NULL, NULL, 0 },
     { "POS XYZ",    STYPE_TOGGLE, &gValPosOn,      0,0, 0, NULL,           NULL, NULL, 0 },
+    { "WK DISPLAY", STYPE_TOGGLE, &gValWkOn,       0,0, 0, NULL,           NULL, NULL, 0 },
+    { "DUST",       STYPE_TOGGLE, &gValDustOn,     0,0, 0, NULL,           NULL, NULL, 0 }
+};
+#define N_VALUES_ITEMS (s32)(sizeof(sValuesItems)/sizeof(sValuesItems[0]))
 #endif
-    { "OTHER",      STYPE_LABEL,  NULL,                  0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_HUD_OTHER, 0 },
+
+static const SubItem sHudItems[] = {
+#if PRACTICE_ENABLE_INPUT_DISPLAY
+    { "INPUTS",       STYPE_LABEL,  NULL,          0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_INPUT, 0 },
+#endif
 #if PRACTICE_ENABLE_VALUES
-    { "CUSTOM",     STYPE_TOGGLE, &gValCustomOn,   0,0, 0, NULL,        NULL, NULL,          0 },
-    { "  SLOT 1",   STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 0 },
-    { "  SLOT 2",   STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 1 },
-    { "  SLOT 3",   STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 2 },
-    { "  SLOT 4",   STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 3 },
-    { "  SLOT 5",   STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 4 },
+    { "MARIO VALUES", STYPE_LABEL,  NULL,          0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_VALUES, 0 },
+    { "LAG FRAMES",   STYPE_CYCLE,  &gValLagSel,   0,0, 3, sValSlotLabels, NULL, NULL, 0, values_sel_lag },
+    { "FPS",          STYPE_TOGGLE, &gValFpsOn,    0,0, 0, NULL, NULL, NULL, 0 },
 #endif
+    { "ATTEMPTS",     STYPE_TOGGLE, &gAttemptsOn,  0,0, 0, NULL, NULL, NULL, 0 },
+    { "  CLEAR COUNT",STYPE_ACTION, NULL,          0,0, 0, NULL, attempts_reset_action, &gAttemptsOn, 1 },
+    { "GAME HUD",     STYPE_LABEL,  NULL,          0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_HUD_OTHER, 0 },
+#if PRACTICE_ENABLE_VALUES
+    { "MEMORY",       STYPE_TOGGLE, &gValCustomOn, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "  SLOT 1",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 0 },
+    { "  SLOT 2",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 1 },
+    { "  SLOT 3",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 2 },
+    { "  SLOT 4",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 3 },
+    { "  SLOT 5",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, &gValCustomOn, 1, NULL, PAGE_VALUES_CUSTOM, 4 },
+#endif
+    { "STYLE",        STYPE_LABEL,  NULL,          0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_CUST_HUD, 0 },
 #if PRACTICE_ENABLE_HUD_REPOSITION
-    { "REPOSITION", STYPE_LABEL,  NULL,                  0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_HUD_EDIT, 0 }
+    { "REPOSITION",   STYPE_LABEL,  NULL,          0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_HUD_EDIT, 0 }
 #endif
 };
 #define N_HUD_ITEMS (s32)(sizeof(sHudItems)/sizeof(sHudItems[0]))
@@ -411,7 +423,6 @@ static void item_changed(void)  { gPracticeHoldItem = sItemSel; }
 static void carry_changed(void) { gPracticeHoldItem = sCarrySel ? sCarrySel + 6 : 0; }
 static const SubItem sMarioItems[] = {
     { "PRESET",    STYPE_CYCLE,  &gMarioPreset, 0,0, MARIO_PRESET_COUNT, sMarioPresetLabels, NULL, NULL, 0, mario_colors_set_preset },
-    { "STAR JUMP",   STYPE_TOGGLE, &gPracticeStarJump,  0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
 #if PRACTICE_ENABLE_CAP_EMBLEM
     /* cap-emblem letter submenu (change the M into A-Z / 0-9 + color) */
     { "ALPHA",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_EMBLEM, 0 },
@@ -486,7 +497,9 @@ static const SubItem sMusicItems[] = {
 };
 #define N_MUSIC_ITEMS (s32)(sizeof(sMusicItems)/sizeof(sMusicItems[0]))
 
+s32 gLevelFullNames = 0;
 static const SubItem sMenuCfgItems[] = {
+    { "FULL NAMES", STYPE_TOGGLE, &gLevelFullNames, 0,0, 0, NULL, NULL, NULL, 0, NULL },
     { "MENU SOUND", STYPE_TOGGLE, &gMenuSound,    0,0, 0, NULL, NULL, NULL, 0, NULL },
     { "PLAYBACK",   STYPE_TOGGLE, &gMenuPlayback, 0,0, 0, NULL, NULL, NULL, 0, NULL }
 };
@@ -499,18 +512,6 @@ static const SubItem sMenuCfgItems[] = {
    copies its RGB into the items (misc_colors.c); editing R/G/B flips the
    preset to CUSTOM. Z (hold) on a page resets it to vanilla.
    --------------------------------------------------------------------------- */
-static const SubItem sMiscItems[] = {
-#if PRACTICE_ENABLE_MARIO_COLORS
-    /* the former CUSTOMIZE > MARIO COLORS page, renamed to MARIO */
-    { "PETS AND ITEMS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 },
-    { "MARIO", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,   0 },
-#endif
-    { "STARS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL, 0 },
-    { "COINS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_COINS,   0 },
-    { "HUD",   STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_CUST_HUD, 0 }
-};
-#define N_MISC_ITEMS (s32)(sizeof(sMiscItems)/sizeof(sMiscItems[0]))
-
 static const SubItem sStarColItems[] = {
     { "PRESET", STYPE_CYCLE, &gStarColPreset, 0,0, MCOL_COUNT, sMColPresetLabels, NULL, NULL, 0, misc_colors_star_preset_changed },
     { "  R",    STYPE_INT,   &gStarColR, 0, 255, 0, NULL, NULL, NULL, 1, misc_colors_star_rgb_changed },
@@ -588,45 +589,43 @@ static const SubItem sPetItems[] = {
 };
 #define N_PET_ITEMS (s32)(sizeof(sPetItems)/sizeof(sPetItems[0]))
 
-static const SubItem sCustomizeItems[] = {
-    { "MUSIC",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MUSIC,     0 },
-    { "MENU",   STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MENUCFG,   0 },
-    { "HUD",    STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_CUST_HUD,  0 }
+static const SubItem sLooksItems[] = {
 #if PRACTICE_ENABLE_MARIO_COLORS
-   ,{ "MARIO",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,     0 }
-   ,{ "PETS AND ITEMS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,      0 }
+    { "MARIO",          STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MARIO,   0 },
 #endif
+    { "PETS AND ITEMS", STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PETS,    0 }
 #if PRACTICE_ENABLE_MISC_COLORS
-   ,{ "STARS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL,   0 }
-   ,{ "COINS",  STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_COINS,     0 }
+   ,{ "STARS",          STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_STARCOL, 0 }
+   ,{ "COINS",          STYPE_LABEL, NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_COINS,   0 }
 #endif
 };
-#define N_CUSTOMIZE_ITEMS (s32)(sizeof(sCustomizeItems)/sizeof(sCustomizeItems[0]))
+#define N_LOOKS_ITEMS (s32)(sizeof(sLooksItems)/sizeof(sLooksItems[0]))
 
 /* ---------------------------------------------------------------------------
-   RESET submenu
+   PRACTICE submenu: everything about repeating a try
    --------------------------------------------------------------------------- */
 #if PRACTICE_ENABLE_LEVEL_RESET
-static const char *const sResetModeLabels[] = { "LEVEL", "WARP", "STAR SEL", "SLEVEL" };
+static const char *const sResetModeLabels[] = { "QUICK", "LAST WARP", "STAR SELECT", "FULL RELOAD" };
+#endif
 #if PRACTICE_ENABLE_SAVESTATES
 static const char *const sLoadMethodLabels[] = { "DPAD-UP", "4x C" };
 #endif
-static const SubItem sResetItems[] = {
-    { "L RESET",    STYPE_TOGGLE, &gLResetEnabled, 0,0, 0, NULL, NULL, NULL, 0 },
-    { "  MODE",     STYPE_CYCLE,  &gResetMode, 0,0, 4, sResetModeLabels, NULL, &gLResetEnabled, 1 }
+static const SubItem sPracticeItems[] = {
+#if PRACTICE_ENABLE_LEVEL_RESET
+    { "L RESET",       STYPE_TOGGLE, &gLResetEnabled, 0,0, 0, NULL, NULL, NULL, 0 },
+    { "  MODE",        STYPE_CYCLE,  &gResetMode, 0,0, 4, sResetModeLabels, NULL, &gLResetEnabled, 1 },
+#endif
 #if PRACTICE_ENABLE_SAVESTATES
-    /* former SAVESTATES tab lives here now */
-  , { "SAVESTATES",  STYPE_TOGGLE, &gSavestatesEnabled,   0,0, 0, NULL, NULL, NULL,                  0 }
-  , { "LOAD METHOD", STYPE_CYCLE,  &gSavestateLoadMethod, 0,0, 2, sLoadMethodLabels, NULL, &gSavestatesEnabled, 1 }
+    { "SAVESTATES",    STYPE_TOGGLE, &gSavestatesEnabled,   0,0, 0, NULL, NULL, NULL, 0 },
+    { "  LOAD METHOD", STYPE_CYCLE,  &gSavestateLoadMethod, 0,0, 2, sLoadMethodLabels, NULL, &gSavestatesEnabled, 1 },
 #endif
+    { "START COINS",   STYPE_TOGGLE, &gDefCoinOn,    0,0,   0, NULL, NULL, NULL,        0 },
+    { "  COUNT",       STYPE_INT,    &gDefCoinCount, 0,255, 0, NULL, NULL, &gDefCoinOn, 1 },
+    { "START REDS",    STYPE_TOGGLE, &gDefRedOn,     0,0,   0, NULL, NULL, NULL,        0 },
+    { "  COUNT",       STYPE_INT,    &gDefRedCount,  1,7,   0, NULL, NULL, &gDefRedOn,  1 },
+    { "STAR JUMP",     STYPE_TOGGLE, &gPracticeStarJump, 0,0, 0, NULL, NULL, NULL, 0, star_jump_changed }
 };
-#define N_RESET_ITEMS (s32)(sizeof(sResetItems)/sizeof(sResetItems[0]))
-#else
-static const SubItem sResetItems[] = {
-    { "DISABLED", STYPE_LABEL, NULL, 0,0, 0, NULL, NULL, NULL, 0 }
-};
-#define N_RESET_ITEMS 1
-#endif
+#define N_PRACTICE_ITEMS (s32)(sizeof(sPracticeItems)/sizeof(sPracticeItems[0]))
 
 /* ---------------------------------------------------------------------------
    GHOSTS submenu — settings only (ON/OFF, save mode, race render, backend,
@@ -683,36 +682,39 @@ static void ghost_record_toggle_changed(void) {
 }
 static const SubItem sGhostMiscItems[] = {
     { "ALL",          STYPE_TOGGLE, &gGhostMiscAll,             0,0, 0, NULL, NULL, NULL, 0, ghost_misc_all_changed },
-    { "  POLE GRAB",    STYPE_TOGGLE, &gGhostMiscAct[MA_POLEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  TREE GRAB",    STYPE_TOGGLE, &gGhostMiscAct[MA_TREEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  ROLLOUT",      STYPE_TOGGLE, &gGhostMiscAct[MA_ROLLOUT],     0,0, 0, NULL, NULL, NULL, 1 },
+    { "MOVES", STYPE_HEADER },
     { "  DIVE",         STYPE_TOGGLE, &gGhostMiscAct[MA_DIVE],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  ROLLOUT",      STYPE_TOGGLE, &gGhostMiscAct[MA_ROLLOUT],     0,0, 0, NULL, NULL, NULL, 1 },
     { "  DOUBLE JUMP",  STYPE_TOGGLE, &gGhostMiscAct[MA_DOUBLEJUMP],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  TRIPLE JUMP",  STYPE_TOGGLE, &gGhostMiscAct[MA_TRIPLEJUMP],  0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BREAKDANCE",   STYPE_TOGGLE, &gGhostMiscAct[MA_BREAKDANCE],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  LONG JUMP",    STYPE_TOGGLE, &gGhostMiscAct[MA_LONGJUMP],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BOX",          STYPE_TOGGLE, &gGhostMiscAct[MA_BOX],         0,0, 0, NULL, NULL, NULL, 1 },
-    { "  KILL",         STYPE_TOGGLE, &gGhostMiscAct[MA_KILL],        0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BURN",         STYPE_TOGGLE, &gGhostMiscAct[MA_BURN],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  WALL KICK",    STYPE_TOGGLE, &gGhostMiscAct[MA_WALLKICK],    0,0, 0, NULL, NULL, NULL, 1 },
     { "  LEDGE GRAB",   STYPE_TOGGLE, &gGhostMiscAct[MA_LEDGEGRAB],   0,0, 0, NULL, NULL, NULL, 1 },
+    { "  GROUND POUND", STYPE_TOGGLE, &gGhostMiscAct[MA_GROUNDPOUND], 0,0, 0, NULL, NULL, NULL, 1 },
+    { "  KICK",         STYPE_TOGGLE, &gGhostMiscAct[MA_KICK],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BREAKDANCE",   STYPE_TOGGLE, &gGhostMiscAct[MA_BREAKDANCE],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  CLIP",         STYPE_TOGGLE, &gGhostMiscAct[MA_CLIP],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  WATER ENTER",  STYPE_TOGGLE, &gGhostMiscAct[MA_WATER],       0,0, 0, NULL, NULL, NULL, 1 },
     { "  WATER REG",    STYPE_TOGGLE, &gGhostMiscAct[MA_WATERREG],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "OBJECTS", STYPE_HEADER },
+    { "  GRAB",         STYPE_TOGGLE, &gGhostMiscAct[MA_GRAB],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  POLE GRAB",    STYPE_TOGGLE, &gGhostMiscAct[MA_POLEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "  TREE GRAB",    STYPE_TOGGLE, &gGhostMiscAct[MA_TREEGRAB],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "  DOOR",         STYPE_TOGGLE, &gGhostMiscAct[MA_DOOR],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  ELEVATOR",     STYPE_TOGGLE, &gGhostMiscAct[MA_ELEVATOR],    0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BOX",          STYPE_TOGGLE, &gGhostMiscAct[MA_BOX],         0,0, 0, NULL, NULL, NULL, 1 },
+    { "  CAP SWITCH",   STYPE_TOGGLE, &gGhostMiscAct[MA_CAPSWITCH],   0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BCOIN SWITCH", STYPE_TOGGLE, &gGhostMiscAct[MA_BCOINSW],     0,0, 0, NULL, NULL, NULL, 1 },
+    { "  SECRET",       STYPE_TOGGLE, &gGhostMiscAct[MA_SECRET],      0,0, 0, NULL, NULL, NULL, 1 },
     { "  COIN",         STYPE_TOGGLE, &gGhostMiscAct[MA_COIN],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  RED COIN",     STYPE_TOGGLE, &gGhostMiscAct[MA_REDCOIN],     0,0, 0, NULL, NULL, NULL, 1 },
     { "  BLUE COIN",    STYPE_TOGGLE, &gGhostMiscAct[MA_BLUECOIN],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  ELEVATOR",     STYPE_TOGGLE, &gGhostMiscAct[MA_ELEVATOR],    0,0, 0, NULL, NULL, NULL, 1 },
-    { "  GROUND POUND", STYPE_TOGGLE, &gGhostMiscAct[MA_GROUNDPOUND], 0,0, 0, NULL, NULL, NULL, 1 },
-    { "  KICK",         STYPE_TOGGLE, &gGhostMiscAct[MA_KICK],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "HITS", STYPE_HEADER },
+    { "  KILL",         STYPE_TOGGLE, &gGhostMiscAct[MA_KILL],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  GOT HIT",      STYPE_TOGGLE, &gGhostMiscAct[MA_HIT],         0,0, 0, NULL, NULL, NULL, 1 },
-    { "  SECRET",       STYPE_TOGGLE, &gGhostMiscAct[MA_SECRET],      0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BCOIN SWITCH", STYPE_TOGGLE, &gGhostMiscAct[MA_BCOINSW],     0,0, 0, NULL, NULL, NULL, 1 },
-    { "  DOOR",         STYPE_TOGGLE, &gGhostMiscAct[MA_DOOR],        0,0, 0, NULL, NULL, NULL, 1 },
-    { "  WATER ENTER",  STYPE_TOGGLE, &gGhostMiscAct[MA_WATER],       0,0, 0, NULL, NULL, NULL, 1 },
-    { "  GRAB",         STYPE_TOGGLE, &gGhostMiscAct[MA_GRAB],        0,0, 0, NULL, NULL, NULL, 1 },
-    { "  BOWSER HIT",   STYPE_TOGGLE, &gGhostMiscAct[MA_BOWSERHIT],   0,0, 0, NULL, NULL, NULL, 1 },
+    { "  BURN",         STYPE_TOGGLE, &gGhostMiscAct[MA_BURN],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  BOWSER GRAB",  STYPE_TOGGLE, &gGhostMiscAct[MA_BOWSERGRAB],  0,0, 0, NULL, NULL, NULL, 1 },
-    { "  CAP SWITCH",   STYPE_TOGGLE, &gGhostMiscAct[MA_CAPSWITCH],   0,0, 0, NULL, NULL, NULL, 1 }
+    { "  BOWSER HIT",   STYPE_TOGGLE, &gGhostMiscAct[MA_BOWSERHIT],   0,0, 0, NULL, NULL, NULL, 1 }
 };
 #define N_GHOSTMISC_ITEMS (s32)(sizeof(sGhostMiscItems)/sizeof(sGhostMiscItems[0]))
 
@@ -774,8 +776,7 @@ static const SubItem sSavefileItems[] = {
     { "FOR 16 STAR",  STYPE_CYCLE, &gSfSel16,  0,0, 5, sSf16Labels,   NULL, NULL, 0, sf_change_for16 },
     { "FOR 70 STAR",  STYPE_CYCLE, &gSfSel70,  0,0, 7, sSf70Labels,   NULL, NULL, 0, sf_change_for70 },
     { "FOR 120 STAR", STYPE_CYCLE, &gSfSel120, 0,0, 5, sSf120Labels,  NULL, NULL, 0, sf_change_for120 },
-    { "120 STAR FILE",STYPE_TOGGLE,&gSfFileSel,0,0, 0, NULL,          NULL, NULL, 0, sf_change_file },
-    { "DEFINE",       STYPE_LABEL, NULL,       0,0, 0, NULL,          NULL,            NULL, 0, NULL, PAGE_DEFINE, 0 }
+    { "120 STAR FILE",STYPE_TOGGLE,&gSfFileSel,0,0, 0, NULL,          NULL, NULL, 0, sf_change_file }
 };
 
 /* INPUTS page — graphical input display OR raw stick values (exclusive) */
@@ -787,104 +788,150 @@ static const SubItem sInputItems[] = {
 #define N_INPUT_ITEMS (s32)(sizeof(sInputItems)/sizeof(sInputItems[0]))
 #endif
 
-/* DEFINE page — forced starting counters (applied on every reset/entry) */
-static const SubItem sDefineItems[] = {
-    { "DEFINE COIN", STYPE_TOGGLE, &gDefCoinOn,    0,0,   0, NULL, NULL, NULL,        0 },
-    { "  COUNT",     STYPE_INT,    &gDefCoinCount, 0,255, 0, NULL, NULL, &gDefCoinOn, 1 },
-    { "DEFINE RED",  STYPE_TOGGLE, &gDefRedOn,     0,0,   0, NULL, NULL, NULL,        0 },
-    { "  COUNT",     STYPE_INT,    &gDefRedCount,  1,7,   0, NULL, NULL, &gDefRedOn,  1 }
-};
-#define N_DEFINE_ITEMS (s32)(sizeof(sDefineItems)/sizeof(sDefineItems[0]))
 #define N_SAVEFILE_ITEMS (s32)(sizeof(sSavefileItems)/sizeof(sSavefileItems[0]))
 
 /* ---------------------------------------------------------------------------
-   PRESETS submenu — 3 full settings images in EEPROM (slot id in imin):
-   A = store the current settings, C-Up = load (empty slot = boot defaults),
-   Z held 0.5 s = clear the slot.
+   MODES submenu. CUSTOM is one slot of the settings store.
    --------------------------------------------------------------------------- */
-/* Slot 3 = virtual RESET preset: load-only (C-Up) — restores the boot
-   defaults (= vanilla settings). Not saveable, not clearable, no EEPROM. */
-#define PRESET_SLOT_RESET 3
+#define PRESET_SLOT_CUSTOM 2
+static s32 sPresetVis = 0;   /* CUSTOM is stored */
 
-/* PRAC + STAGERTA are now hard-coded ON/OFF presets — selecting ON with
-   C-Right/C-Left loads the fixed config immediately (no A-save, no C-Up-load).
-   Only CUSTOM is still a saveable EEPROM slot. */
+/* STAR PRACTICE + STAGE RTA: ready made settings over the vanilla look. The own
+   settings wait in practice_settings.c, the own save file in savefile_edit.c; both
+   come back with OFF. The rows show
+   gPresetOn, see build_vis_list. */
 static s32 gPracPreset    = 0;
 static s32 gStageRtaPreset = 0;
+static s32 sCustomMode     = 0;
 
-/* PRAC preset: race/practice loadout. */
-static void preset_prac_apply(void) {
-    if (!gPracPreset) { return; }   /* OFF = no-op */
-    gStageRtaPreset = 0;            /* the two presets are mutually exclusive */
-#if PRACTICE_ENABLE_SETTINGS
-    settings_apply_defaults();      /* everything = standard boot first */
-#endif
-    gPracPreset = 1;               /* (defaults reset cleared our own toggle) */
+void practice_menu_preset_config(s32 which) {
+    settings_preset_begin(which);
+    if (which == MODE_STAR) {
 #if PRACTICE_ENABLE_TIMER
-    gTimerEnabled     = 1;
-    gTimerDisplayMode = TIMER_DISP_GRABX;
-    gFadeTimerOn      = 1;
-    gSectionTimerOn   = 1;
-    gRtaTimerOn       = 0;
+        gTimerEnabled     = 1;
+        gTimerDisplayMode = TIMER_DISP_GRABX;
+        gFadeTimerOn      = 1;
+        gSectionTimerOn   = 1;
+        gRtaTimerOn       = 0;
 #endif
 #if PRACTICE_ENABLE_LEVEL_RESET
-    gLResetEnabled = 1;
-    gResetMode     = 0;            /* LEVEL */
+        gLResetEnabled = 1;
+        gResetMode     = 0;            /* LEVEL */
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
-    gSavestatesEnabled   = 1;
-    gSavestateLoadMethod = 1;      /* 4x C */
+        gSavestatesEnabled   = 1;
+        gSavestateLoadMethod = 1;      /* 4x C */
 #endif
-    gStagePengu = STAGE_PENGU_SMALL;   /* CCM thin penguin */
+        gStagePengu = STAGE_PENGU_SMALL;   /* CCM thin penguin */
 #if PRACTICE_ENABLE_VALUES
-    gValPosOn = 0;                 /* POS XYZ off */
-    gValCamOn = 0;                 /* CAM INFO off */
+        gValCamOn = 0;                 /* CAM INFO off */
 #endif
-#if PRACTICE_ENABLE_MISC_COLORS
-    gStarColPreset = MCOL_YELLOW;  /* CUSTOMIZE > STARS = YELLOW */
-    misc_colors_star_preset_changed();
-#endif
-    /* 120 STAR FILE on (applies the full file). */
-    gSfFileSel = 1;
-    sf_change_file();
-#if PRACTICE_ENABLE_SETTINGS
-    settings_mark_dirty();
-#endif
-}
-
-/* STAGERTA preset: stage-RTA loadout. */
-static void preset_stagerta_apply(void) {
-    if (!gStageRtaPreset) { return; }
-    gPracPreset = 0;
-#if PRACTICE_ENABLE_SETTINGS
-    settings_apply_defaults();      /* everything = standard boot first */
-#endif
-    gStageRtaPreset = 1;
+    } else {
+        /* the leaderboard's Stage RTA rules: only the RTA timer and L to the star
+           select; no savestates, other timers, HUD values, ghosts, pets, colors or
+           stage changes, and the music stays on. The defaults have all that off. */
 #if PRACTICE_ENABLE_TIMER
-    gRtaTimerOn = 1;
+        gTimerEnabled = 0;
+        gRtaTimerOn   = 1;
 #endif
 #if PRACTICE_ENABLE_LEVEL_RESET
-    gLResetEnabled = 1;
-    gResetMode     = 2;            /* STAR-SEL */
+        gLResetEnabled = 1;
+        gResetMode     = 2;            /* STAR-SEL */
 #endif
+    }
 #if PRACTICE_ENABLE_MISC_COLORS
-    gStarColPreset = MCOL_YELLOW;  /* CUSTOMIZE > STARS = YELLOW */
+    gStarColPreset = MCOL_YELLOW;      /* collected stars yellow, not blue */
     misc_colors_star_preset_changed();
-#endif
-    gSfFileSel = 1;                /* 120 STAR FILE on */
-    sf_change_file();
-#if PRACTICE_ENABLE_SETTINGS
-    settings_mark_dirty();
 #endif
 }
 
+static void menu_done(const char *msg);
+static void menu_sfx(s32 sound);
+
+/* A practice mode plays on a 120 star file. Before a file is chosen (title, file
+   select) this waits for the game to start. */
+static s32 sModeFileWait = 0;
+extern struct Object *gMarioObject;
+extern s32 gPracticeMenuOpenHot;
+static void mode_file_apply(void) {
+    sModeFileWait = 0;
+    savefile_own_keep();
+    gSfFileSel = 1;
+    sf_change_file();
+}
+void practice_menu_mode_tick(void) {
+    if (!sModeFileWait || gMarioObject == NULL || gPracticeMenuOpenHot) return;
+    if (gPresetOn == MODE_STAR || gPresetOn == MODE_RTA) {
+        mode_file_apply();
+        gSfApplied = 0;
+        savefile_flush_pending();
+        settings_mark_dirty();
+        settings_flush();
+    }
+    sModeFileWait = 0;
+}
+static void preset_switch(s32 which, s32 on) {
+    s32 jump = gPracticeStarJump;
+    if (on) {
+        savefile_own_back();           /* from another mode */
+        if (which == MODE_CUSTOM) {
+            if (settings_preset_begin(which) != 0) menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+        } else {
+            practice_menu_preset_config(which);
+            if (gMarioObject != NULL) mode_file_apply();
+            else                      sModeFileWait = 1;
+        }
+    } else if (gPresetOn == which) {
+        settings_preset_end();
+        savefile_own_back();
+        menu_done("YOUR SETTINGS ARE BACK");
+    }
+    if (jump && !gPracticeStarJump) star_jump_changed();
+    settings_mark_dirty();
+}
+static void preset_prac_apply(void)     { preset_switch(MODE_STAR, gPracPreset); }
+static void preset_stagerta_apply(void) { preset_switch(MODE_RTA, gStageRtaPreset); }
+static void preset_custom_apply(void)   { preset_switch(MODE_CUSTOM, sCustomMode); }
+
+static void menu_done(const char *msg) {
+    sApplyMsg      = msg;
+    sApplyMsgTimer = 60;
+    menu_sfx(SOUND_MENU_STAR_SOUND);
+}
+static void preset_save_action(void) {
+    if (settings_preset_save(PRESET_SLOT_CUSTOM) == 0) menu_done("SAVED AS CUSTOM");
+    else menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+}
+static void preset_delete_action(void) {
+    if (gPresetOn == MODE_CUSTOM) settings_preset_end();
+    settings_mark_dirty();
+    if (settings_preset_clear(PRESET_SLOT_CUSTOM) == 0) menu_done("DELETED");
+    else menu_sfx(SOUND_MENU_CAMERA_BUZZ);
+}
+static void reset_all_action(void) {
+    settings_apply_defaults();
+    gPresetOn = 0;
+    savefile_own_back();
+    settings_mark_dirty();
+    menu_done("ALL SETTINGS RESET");
+}
 static const SubItem sPresetItems[] = {
-    { "PRAC",     STYPE_TOGGLE, &gPracPreset,     0,0, 0, NULL, NULL, NULL, 0, preset_prac_apply },
-    { "STAGERTA", STYPE_TOGGLE, &gStageRtaPreset, 0,0, 0, NULL, NULL, NULL, 0, preset_stagerta_apply },
-    { "CUSTOM",   STYPE_PRESET, NULL, 2,0, 0, NULL, NULL, NULL, 0 },
-    { "RESET",    STYPE_PRESET, NULL, PRESET_SLOT_RESET,0, 0, NULL, NULL, NULL, 0 }
+    { "STAR PRACTICE",  STYPE_TOGGLE, &gPracPreset,     0,0, 0, NULL, NULL, NULL, 0, preset_prac_apply },
+    { "STAGE RTA",      STYPE_TOGGLE, &gStageRtaPreset, 0,0, 0, NULL, NULL, NULL, 0, preset_stagerta_apply },
+    { "CUSTOM",         STYPE_TOGGLE, &sCustomMode,     0,0, 0, NULL, NULL, &sPresetVis, 0, preset_custom_apply },
+    { "YOUR OWN MODE", STYPE_HEADER },
+    { "SAVE AS CUSTOM", STYPE_ACTION, NULL, 0,0, 0, NULL, preset_save_action,   NULL, 0 },
+    { "DELETE CUSTOM",  STYPE_ACTION, NULL, 0,0, 0, NULL, preset_delete_action, &sPresetVis, 0 }
 };
 #define N_PRESET_ITEMS (s32)(sizeof(sPresetItems)/sizeof(sPresetItems[0]))
+
+static const SubItem sSettingsItems[] = {
+    { "MODES",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_PRESETS, 0 },
+    { "MUSIC",     STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MUSIC,   0 },
+    { "MENU",      STYPE_LABEL,  NULL, 0,0,0, NULL, NULL, NULL, 0, NULL, PAGE_MENUCFG, 0 },
+    { "RESET ALL", STYPE_ACTION, NULL, 0,0, 0, NULL, reset_all_action, NULL, 0 }
+};
+#define N_SETTINGS_ITEMS (s32)(sizeof(sSettingsItems)/sizeof(sSettingsItems[0]))
 
 /* ---------------------------------------------------------------------------
    STAGE submenu — live save-file manipulators (Phase A: save-flag based). Each
@@ -908,20 +955,23 @@ static const char *const sStageTxtLabels[]     = { "OFF", "ALWAYS", "ONCE", "NON
    WDW/MIPS/PENGU are read-at-spawn behaviour/geo hooks (no save flag) -> NULL
    onChange: the choice just sets the global and applies on the next area load. */
 static const SubItem sStageItems[] = {
-    /* Reihenfolge (User-Spec) */
+    { "ALL LEVELS", STYPE_HEADER },
     { "CANNONS", STYPE_CYCLE, &gStageCannon, 0,0, 3, sStageCannonLabels, NULL, NULL, 0, stage_on_change },
     { "CAP SWITCH",STYPE_CYCLE,&gStageSwitch, 0,0, 4, sStageSwitchLabels, NULL, NULL, 0, stage_on_change },
+    { "CASTLE", STYPE_HEADER },
+    { "MOAT",    STYPE_CYCLE, &gStageMoat,   0,0, 3, sStageMoatLabels,   NULL, NULL, 0, stage_on_change },
+    { "TOAD",    STYPE_CYCLE, &gStageToad,   0,0, 3, sStageToadLabels,   NULL, NULL, 0, stage_on_change },
     { "MIPS",    STYPE_CYCLE, &gStageMips,   0,0, 4, sStageMipsLabels,   NULL, NULL, 0, NULL },
+    { "LEVELS", STYPE_HEADER },
     { "CCM PENGU",STYPE_CYCLE,&gStagePengu,  0,0, 3, sStagePenguLabels,  NULL, NULL, 0, NULL },
     { "DDD SUB", STYPE_CYCLE, &gStageDddSub, 0,0, 3, sStageDddSubLabels, NULL, NULL, 0, stage_on_change },
     { "DDD MANTA",STYPE_CYCLE,&gStageDddManta,0,0, 3, sStageDddMantaLabels, NULL, NULL, 0, NULL },
     { "JRB MIST", STYPE_CYCLE,&gStageJrbMist, 0,0, 3, sStageJrbMistLabels, NULL, NULL, 0, NULL },
-    { "MOAT",    STYPE_CYCLE, &gStageMoat,   0,0, 3, sStageMoatLabels,   NULL, NULL, 0, stage_on_change },
-    { "TOAD",    STYPE_CYCLE, &gStageToad,   0,0, 3, sStageToadLabels,   NULL, NULL, 0, stage_on_change },
-    { "TXT",      STYPE_CYCLE,&gStageTxt,     0,0, 4, sStageTxtLabels,    NULL, NULL, 0, NULL },
-    { "STAR TXT", STYPE_CYCLE,&gStageStarTxt, 0,0, 8, sStageStarTxtLabels, NULL, NULL, 0, NULL },
     { "TTC CLOCK",STYPE_CYCLE,&gStageTtc,    0,0, 5, sStageTtcLabels,    NULL, NULL, 0, stage_on_change },
-    { "WDW WATER",STYPE_CYCLE,&gStageWdw,    0,0, 4, sStageWdwLabels,    NULL, NULL, 0, NULL }
+    { "WDW WATER",STYPE_CYCLE,&gStageWdw,    0,0, 4, sStageWdwLabels,    NULL, NULL, 0, NULL },
+    { "TEXT", STYPE_HEADER },
+    { "TXT",      STYPE_CYCLE,&gStageTxt,     0,0, 4, sStageTxtLabels,    NULL, NULL, 0, NULL },
+    { "STAR TXT", STYPE_CYCLE,&gStageStarTxt, 0,0, 8, sStageStarTxtLabels, NULL, NULL, 0, NULL }
 };
 #define N_STAGE_ITEMS (s32)(sizeof(sStageItems)/sizeof(sStageItems[0]))
 
@@ -943,8 +993,15 @@ static const SubItem sMuteSoundItems[] = {
    --------------------------------------------------------------------------- */
 #define N_CATS (s32)(sizeof(sCats)/sizeof(sCats[0]))   /* fix: WAR hartkodiert 9 -> OOB-Freeze nach Tab-Entfernung */
 static const char *const sCatNames[] = {
-    "TIMER", "HUD", "RESET", "STAGE", "SAVEFILE", "GHOSTS", "PRESETS", "CUSTOMIZE"
+    "PRACTICE", "TIMER", "HUD", "STAGE", "SAVE FILE", "GHOSTS", "LOOKS", "SETTINGS"
 };
+static const char *const sCatHelp[] = {
+    "RESETS, STATES, START COINS", "TIMER AND SPLITS", "WHAT THE SCREEN SHOWS",
+    "HOW THE LEVELS ARE SET UP", "STARS AND KEYS OF THE FILE", "RECORD AND RACE YOURSELF",
+    "COLORS, PETS, ITEMS", "MODES, MUSIC, MENU"
+};
+#define CAT_STAGE 3
+#define CAT_SAVE  4
 
 typedef struct {
     const SubItem *items;
@@ -952,15 +1009,72 @@ typedef struct {
 } CatDef;
 
 static const CatDef sCats[] = {
-    { sTimerItems,      N_TIMER_ITEMS    },  /* 0 TIMER */
-    { sHudItems,        N_HUD_ITEMS      },  /* 1 HUD (incl. former VALUES) */
-    { sResetItems,      N_RESET_ITEMS    },  /* 2 RESET (incl. savestates) */
-    { sStageItems,      N_STAGE_ITEMS    },  /* 3 STAGE */
-    { sSavefileItems,   N_SAVEFILE_ITEMS },  /* 4 SAVEFILE */
-    { sGhostItems,      N_GHOST_ITEMS    },  /* 5 GHOSTS */
-    { sPresetItems,     N_PRESET_ITEMS   },  /* 6 PRESETS */
-    { sCustomizeItems,  N_CUSTOMIZE_ITEMS}   /* 7 CUSTOMIZE */
+    { sPracticeItems, N_PRACTICE_ITEMS },
+    { sTimerItems,    N_TIMER_ITEMS    },
+    { sHudItems,      N_HUD_ITEMS      },
+    { sStageItems,    N_STAGE_ITEMS    },   /* CAT_STAGE */
+    { sSavefileItems, N_SAVEFILE_ITEMS },   /* CAT_SAVE */
+    { sGhostItems,    N_GHOST_ITEMS    },
+    { sLooksItems,    N_LOOKS_ITEMS    },
+    { sSettingsItems, N_SETTINGS_ITEMS }
 };
+
+/* One line at the bottom for the row under the cursor, found by its variable or
+   by the page it opens. At most 29 characters fit. */
+typedef struct { const s32 *var; s32 page; const char *text; } HelpDef;
+static const HelpDef sHelp[] = {
+#if PRACTICE_ENABLE_LEVEL_RESET
+    { &gLResetEnabled, 0, "L STARTS THE TRY AGAIN" },
+#endif
+#if PRACTICE_ENABLE_SAVESTATES
+    { &gSavestatesEnabled, 0, "SAVE AND LOAD ANY MOMENT" },
+    { &gSavestateLoadMethod, 0, "BUTTONS THAT LOAD THE STATE" },
+#endif
+    { &gDefCoinOn, 0, "COINS YOU START WITH" },
+    { &gDefRedOn, 0, "RED COINS YOU START WITH" },
+    { &gPracticeStarJump, 0, "120 STAR TRIPLE JUMP, ALWAYS" },
+#if PRACTICE_ENABLE_TIMER
+    { &gTimerEnabled, 0, "TIME SINCE THE LEVEL START" },
+    { &gTimerDisplayMode, 0, "WHEN THE TIME IS SHOWN" },
+    { &gFadeTimerOn, 0, "TIME WHEN THE SCREEN FADES" },
+    { &gSectionTimerOn, 0, "KEEPS RUNNING IN SUBAREAS" },
+    { &gRealtimerOn, 0, "COUNTS LAG TOO" },
+    { &gRtaTimerOn, 0, "TIME FROM THE STAR SELECT" },
+#endif
+    { NULL, PAGE_MISC_TIMER, "SHOWS THE TIME OF A MOVE" },
+    { &gAttemptsOn, 0, "COUNTS TRIES" },
+    { NULL, PAGE_INPUT, "STICK AND BUTTONS" },
+    { NULL, PAGE_VALUES, "SPEED, ANGLE, POSITION" },
+    { NULL, PAGE_HUD_OTHER, "LIVES, COINS, STARS, POWER" },
+    { NULL, PAGE_CUST_HUD, "OUTLINE, FONT, COLORS" },
+    { NULL, PAGE_HUD_EDIT, "MOVE THINGS ON THE SCREEN" },
+    { NULL, PAGE_VALUES_CUSTOM, "PICK A MEMORY ADDRESS" },
+    { &gPgfxOutline, 0, "EDGE AROUND TIMER AND VALUES" },
+#if PRACTICE_ENABLE_VALUES
+    { &gValLagSel, 0, "SHOWN AT STARS OR LIVES" },
+    { &gValFSpeedSel, 0, "SHOWN AT STARS OR LIVES" },
+    { &gValVSpeedSel, 0, "SHOWN AT STARS OR LIVES" },
+    { &gValWkOn, 0, "FRAMES OF YOUR WALL KICKS" },
+    { &gValDustOn, 0, "DUST FRAMES" },
+    { &gValCustomOn, 0, "WATCH MEMORY ADDRESSES" },
+#endif
+    { &gStageTxt, 0, "TEXT BOXES IN LEVELS" },
+    { &gStageStarTxt, 0, "STAR COUNT MESSAGES" },
+    { &gSfSel0, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel1, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel16, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel70, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel120, 0, "THE FILE AT THAT POINT" },
+    { &gPracPreset, 0, "TIMER, STATES, 120 STARS" },
+    { &gStageRtaPreset, 0, "FOR RUNS: CHEATS, GHOSTS OFF" },
+    { &sCustomMode, 0, "THE MODE YOU SAVED" },
+    { &gSfFileSel, 0, "ALL 120 STARS IN THIS FILE" },
+    { &gLevelFullNames, 0, "WHOLE NAMES IN LEVEL SELECT" },
+    { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
+    { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
+    { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" }
+};
+#define N_HELP (s32)(sizeof(sHelp)/sizeof(sHelp[0]))
 
 /* ---------------------------------------------------------------------------
    Level select
@@ -995,14 +1109,14 @@ static const LvlEntry sLevels[] = {
     { "RR",     LEVEL_RR,               1, WARP_NODE_0A },
     /* Bonus stages (vor den Bowser-Stages) */
     { "PSS",    LEVEL_PSS,              1, WARP_NODE_0A },
-    { "COTMC",  LEVEL_COTMC,            1, WARP_NODE_0A },
-    { "VCUTM",  LEVEL_VCUTM,            1, WARP_NODE_0A },
-    { "SA",     LEVEL_SA,               1, WARP_NODE_0A },
-    { "TOTWC",  LEVEL_TOTWC,            1, WARP_NODE_0A },
-    { "WMOTR",  LEVEL_WMOTR,            1, WARP_NODE_0A },
+    { "MC",     LEVEL_COTMC,            1, WARP_NODE_0A },
+    { "VC",     LEVEL_VCUTM,            1, WARP_NODE_0A },
+    { "AQUA",   LEVEL_SA,               1, WARP_NODE_0A },
+    { "WC",     LEVEL_TOTWC,            1, WARP_NODE_0A },
+    { "CLOUD",  LEVEL_WMOTR,            1, WARP_NODE_0A },
     /* Bowser courses + fight arenas — interleaved so the row-major 2-column grid
        reads LEFT = the stage, RIGHT = its Bowser fight (user spec):
-         TOTWC | WMOTR (above, the two flying bonus stages)
+         WC | CLOUD (above, the two flying bonus stages)
          BITDW | BOWSER 1
          BITFS | BOWSER 2
          BITS | BOWSER 3 */
@@ -1022,6 +1136,20 @@ static const LvlEntry sLevels[] = {
     { "CRTYARD",  LEVEL_CASTLE_COURTYARD, 1, WARP_NODE_01, 0x2 }  /* lobby door, far side -> face courtyard */
 };
 #define N_LEVELS        33
+/* SETTINGS > MENU > FULL NAMES, same order as sLevels; at most 27 characters */
+static const char *const sLevelFull[] = {
+    "BOB-OMB BATTLEFIELD", "WHOMP'S FORTRESS", "JOLLY ROGER BAY", "COOL, COOL MOUNTAIN",
+    "BIG BOO'S HAUNT", "HAZY MAZE CAVE", "LETHAL LAVA LAND", "SHIFTING SAND LAND",
+    "DIRE, DIRE DOCKS", "SNOWMAN'S LAND", "WET-DRY WORLD", "TALL, TALL MOUNTAIN",
+    "TINY-HUGE ISLAND TINY", "TINY-HUGE ISLAND HUGE", "TICK TOCK CLOCK", "RAINBOW RIDE",
+    "PRINCESS'S SECRET SLIDE", "CAVERN OF THE METAL CAP", "VANISH CAP UNDER THE MOAT",
+    "SECRET AQUARIUM", "TOWER OF THE WING CAP", "WING MARIO OVER THE RAINBOW",
+    "BOWSER IN THE DARK WORLD", "BOWSER 1", "BOWSER IN THE FIRE SEA", "BOWSER 2",
+    "BOWSER IN THE SKY", "BOWSER 3",
+    "CASTLE BASEMENT", "CASTLE GROUNDS", "CASTLE UPSTAIRS", "CASTLE LOBBY", "CASTLE COURTYARD"
+};
+typedef char LevelFullFits[(sizeof(sLevelFull) / sizeof(sLevelFull[0]) == N_LEVELS
+                            && sizeof(sLevels) / sizeof(sLevels[0]) == N_LEVELS) ? 1 : -1];
 #define LVL_CUSTOM_IDX  N_LEVELS          /* the CUSTOM pseudo-entry */
 #define LVL_OTHER_IDX   (N_LEVELS + 1)    /* the OTHER> pseudo-entry */
 #define N_SEL           (N_LEVELS + 2)    /* levels + CUSTOM + OTHER */
@@ -1052,8 +1180,9 @@ static const LvlEntry sLevelsOther[] = {
 #define N_OTHER (s32)(sizeof(sLevelsOther)/sizeof(sLevelsOther[0]))
 static s32 sOthCursor = 0;
 static s32 sOthScroll = 0;
-#define LVL_COLS  2
-#define LVL_TOP   152            /* first row baseline (below page header) */
+/* the full names need the whole width */
+#define LVL_COLS  (gLevelFullNames ? 1 : 2)
+#define LVL_TOP   158            /* first row baseline (below page header) */
 /* MARIO 64 font: 1.2x row pitch + fewer rows per page (rest scrolls). Other
    styles keep the vanilla 18/8 grid. Accessors so every call site follows. */
 #define LVL_STEP_BASE 18
@@ -1116,6 +1245,20 @@ static s32 sCustHasCam = 0;   /* 1 = the current CUSTOM target has a camera snap
 
 #define LVL_ROWS_TOTAL  ((N_SEL + LVL_COLS - 1) / LVL_COLS)
 static s32 lvl_index(void) { return sLvlRow * LVL_COLS + sLvlCol; }
+
+/* FULL NAMES may have changed (menu, preset, reset): keep the same level chosen */
+static void lvl_fix_cursor(void) {
+    static s32 sCols = 2;
+    s32 idx;
+    if (sCols != LVL_COLS) {
+        idx     = sLvlRow * sCols + sLvlCol;
+        sCols   = LVL_COLS;
+        sLvlRow = idx / sCols;
+        sLvlCol = idx % sCols;
+    }
+    if (sLvlRow < sLvlScroll) sLvlScroll = sLvlRow;
+    if (sLvlRow >= sLvlScroll + LVL_VIS) sLvlScroll = sLvlRow - LVL_VIS + 1;
+}
 
 /* ---------------------------------------------------------------------------
    Open / Close
@@ -1297,40 +1440,47 @@ void practice_menu_close(void) {
 #endif
 }
 
+/* Play a menu sound (gated by the MENU SOUND toggle). */
+static void menu_sfx(s32 soundBits) {
+    if (gMenuSound) play_sound(soundBits, gGlobalSoundSource);
+}
+
 /* ---------------------------------------------------------------------------
    Which item list the submenu pages currently show. PAGE_TIMER_ACTIONS is the
    nested per-action page; every other submenu draws its category's items.
    --------------------------------------------------------------------------- */
-static void current_list(const SubItem **items, s32 *count) {
+static void page_list(s32 page, const SubItem **items, s32 *count) {
 #if PRACTICE_ENABLE_SOUND_MUTE
-    if (sPage == PAGE_MUTE_SOUNDS) { *items = sMuteSoundItems; *count = N_MUTE_SOUND_ITEMS; return; }
+    if (page == PAGE_MUTE_SOUNDS) { *items = sMuteSoundItems; *count = N_MUTE_SOUND_ITEMS; return; }
 #endif
-    if (sPage == PAGE_DEFINE)  { *items = sDefineItems;  *count = N_DEFINE_ITEMS;  return; }
+    if (page == PAGE_PRESETS) { *items = sPresetItems;  *count = N_PRESET_ITEMS;  return; }
+#if PRACTICE_ENABLE_VALUES
+    if (page == PAGE_VALUES)  { *items = sValuesItems;  *count = N_VALUES_ITEMS;  return; }
+#endif
 #if PRACTICE_ENABLE_INPUT_DISPLAY
-    if (sPage == PAGE_INPUT)   { *items = sInputItems;   *count = N_INPUT_ITEMS;   return; }
+    if (page == PAGE_INPUT)   { *items = sInputItems;   *count = N_INPUT_ITEMS;   return; }
 #endif
-    if (sPage == PAGE_HUD_OTHER) { *items = sHudOtherItems; *count = N_HUD_OTHER_ITEMS; return; }
-    if (sPage == PAGE_HUD_COLOR) { *items = sHudColorItems; *count = N_HUDCOLOR_ITEMS; return; }
-    if (sPage == PAGE_CUST_HUD)  { *items = sCustHudItems;  *count = N_CUSTHUD_ITEMS;  return; }
-    if (sPage == PAGE_ID_COLOR)  { *items = sIdColorItems;  *count = N_IDCOLOR_ITEMS;  return; }
-    if (sPage == PAGE_MARIO)   { *items = sMarioItems;   *count = N_MARIO_ITEMS;   return; }
-    if (sPage == PAGE_PETS)    { *items = sPetItems;     *count = N_PET_ITEMS;     return; }
-    if (sPage == PAGE_MUSIC)   { *items = sMusicItems;   *count = N_MUSIC_ITEMS;   return; }
-    if (sPage == PAGE_MENUCFG) { *items = sMenuCfgItems; *count = N_MENUCFG_ITEMS; return; }
+    if (page == PAGE_HUD_OTHER) { *items = sHudOtherItems; *count = N_HUD_OTHER_ITEMS; return; }
+    if (page == PAGE_HUD_COLOR) { *items = sHudColorItems; *count = N_HUDCOLOR_ITEMS; return; }
+    if (page == PAGE_CUST_HUD)  { *items = sCustHudItems;  *count = N_CUSTHUD_ITEMS;  return; }
+    if (page == PAGE_ID_COLOR)  { *items = sIdColorItems;  *count = N_IDCOLOR_ITEMS;  return; }
+    if (page == PAGE_MARIO)   { *items = sMarioItems;   *count = N_MARIO_ITEMS;   return; }
+    if (page == PAGE_PETS)    { *items = sPetItems;     *count = N_PET_ITEMS;     return; }
+    if (page == PAGE_MUSIC)   { *items = sMusicItems;   *count = N_MUSIC_ITEMS;   return; }
+    if (page == PAGE_MENUCFG) { *items = sMenuCfgItems; *count = N_MENUCFG_ITEMS; return; }
 #if PRACTICE_ENABLE_MISC_COLORS
-    if (sPage == PAGE_MISC)    { *items = sMiscItems;    *count = N_MISC_ITEMS;    return; }
-    if (sPage == PAGE_STARCOL) { *items = sStarColItems; *count = N_STARCOL_ITEMS; return; }
-    if (sPage == PAGE_COINS)   { *items = sCoinSelItems; *count = N_COINSEL_ITEMS; return; }
-    if (sPage == PAGE_COIN_Y)  { *items = sCoinYItems;   *count = N_COINCOL_ITEMS; return; }
-    if (sPage == PAGE_COIN_B)  { *items = sCoinBItems;   *count = N_COINCOL_ITEMS; return; }
-    if (sPage == PAGE_COIN_R)  { *items = sCoinRItems;   *count = N_COINCOL_ITEMS; return; }
+    if (page == PAGE_STARCOL) { *items = sStarColItems; *count = N_STARCOL_ITEMS; return; }
+    if (page == PAGE_COINS)   { *items = sCoinSelItems; *count = N_COINSEL_ITEMS; return; }
+    if (page == PAGE_COIN_Y)  { *items = sCoinYItems;   *count = N_COINCOL_ITEMS; return; }
+    if (page == PAGE_COIN_B)  { *items = sCoinBItems;   *count = N_COINCOL_ITEMS; return; }
+    if (page == PAGE_COIN_R)  { *items = sCoinRItems;   *count = N_COINCOL_ITEMS; return; }
 #endif
 #if PRACTICE_ENABLE_CAP_EMBLEM
-    if (sPage == PAGE_EMBLEM)  { *items = sEmblemItems;  *count = N_EMBLEM_ITEMS;  return; }
-    if (sPage == PAGE_MISC_TIMER) { *items = sMiscTimerItems; *count = N_MISCTIMER_ITEMS; return; }
+    if (page == PAGE_EMBLEM)  { *items = sEmblemItems;  *count = N_EMBLEM_ITEMS;  return; }
+    if (page == PAGE_MISC_TIMER) { *items = sMiscTimerItems; *count = N_MISCTIMER_ITEMS; return; }
 #endif
 #if PRACTICE_ENABLE_GHOSTS
-    if (sPage == PAGE_GHOST_MISCT) { *items = sGhostMiscItems; *count = N_GHOSTMISC_ITEMS; return; }
+    if (page == PAGE_GHOST_MISCT) { *items = sGhostMiscItems; *count = N_GHOSTMISC_ITEMS; return; }
 #endif
     *items = sCats[sActiveCategory].items;
     *count = sCats[sActiveCategory].count;
@@ -1354,7 +1504,11 @@ static void build_vis_list(void) {
     sGhostSaveVis = (gGhostsEnabled && gGhostRecordOn) ? 1 : 0;
     sGhostFullVis = (gGhostsEnabled && gGhostRaceRender == GHOST_RENDER_FULL) ? 1 : 0;
 #endif
-    current_list(&items, &count);
+    sPresetVis = settings_preset_used(PRESET_SLOT_CUSTOM);
+    gPracPreset     = gPresetOn == MODE_STAR;
+    gStageRtaPreset = gPresetOn == MODE_RTA;
+    sCustomMode     = gPresetOn == MODE_CUSTOM;
+    page_list(sPage, &items, &count);
     sVisCount = 0;
     for (i = 0; i < count && sVisCount < MAX_VIS; i++) {
         const SubItem *it = &items[i];
@@ -1367,13 +1521,36 @@ static void build_vis_list(void) {
     if (sSubScrollOff > sSubCursor) sSubScrollOff = sSubCursor;
     if (sSubScrollOff + ROWS_VIS <= sSubCursor) sSubScrollOff = sSubCursor - ROWS_VIS + 1;
     if (sSubScrollOff < 0) sSubScrollOff = 0;
+    /* a list never starts on its group title */
+    while (sSubCursor < sVisCount - 1 && sVisList[sSubCursor]->stype == STYPE_HEADER) sSubCursor++;
+}
+
+/* one row up or down, wrapping, past group titles */
+static void sub_move(s32 dir) {
+    s32 n = sVisCount;
+    do {
+        sSubCursor += dir;
+        if (sSubCursor < 0) sSubCursor = sVisCount - 1;
+        if (sSubCursor >= sVisCount) sSubCursor = 0;
+    } while (sVisList[sSubCursor]->stype == STYPE_HEADER && --n > 0);
+    if (sSubCursor < sSubScrollOff) sSubScrollOff = sSubCursor;
+    if (sSubCursor >= sSubScrollOff + ROWS_VIS) sSubScrollOff = sSubCursor - ROWS_VIS + 1;
+    /* keep the title above the first row of a group in view */
+    if (sSubScrollOff > 0 && sSubCursor == sSubScrollOff
+        && sVisList[sSubCursor - 1]->stype == STYPE_HEADER) sSubScrollOff--;
+    menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
 }
 
 /* Enter the nested page declared on a CYCLE item (e.g. DISPLAY -> ACTIONS),
-   saving the parent submenu's cursor so B can restore it. */
+   remembering the parent page and its cursor for B. */
 static void enter_sub_page(s32 page) {
-    sSavedSubCursor = sSubCursor;
-    sSavedSubScroll = sSubScrollOff;
+    sNavActive = 0;   /* a held Right must not go on in the new page */
+    if (sNavDepth < NAV_DEPTH) {
+        sNavStack[sNavDepth].page   = sPage;
+        sNavStack[sNavDepth].cursor = sSubCursor;
+        sNavStack[sNavDepth].scroll = sSubScrollOff;
+        sNavDepth++;
+    }
     sPage         = page;
     sSubCursor    = 0;
     sSubScrollOff = 0;
@@ -1381,20 +1558,15 @@ static void enter_sub_page(s32 page) {
     sHoldFrames   = 0;
 }
 
-/* Play a menu sound (gated by the MENU SOUND toggle). */
-static void menu_sfx(s32 soundBits) {
-    if (gMenuSound) play_sound(soundBits, gGlobalSoundSource);
-}
-
-/* editing a race-relevant setting (STAGE / SAVEFILE category, or the DEFINE
-   COIN/RED page) while a race is live invalidates the race world, so abort it. The
-   abort is a no-op when not racing, so this is safe to call after any such edit;
-   Customize/Timer/Ghost/etc. pages never reach here. */
+/* editing a race-relevant setting (STAGE / SAVE FILE, or the start coins) while a
+   race is live invalidates the race world, so abort it. The abort is a no-op when
+   not racing, so this is safe to call after any such edit. */
 static void menu_notify_race_relevant_edit(void) {
 #if PRACTICE_ENABLE_GHOSTS
-    s32 relevant = (sPage == PAGE_DEFINE)
+    const s32 *v = (sSubCursor < sVisCount) ? sVisList[sSubCursor]->var : NULL;
+    s32 relevant = v == &gDefCoinOn || v == &gDefCoinCount || v == &gDefRedOn || v == &gDefRedCount
                 || (sPage == PAGE_SUBMENU
-                    && (sActiveCategory == 3 || sActiveCategory == 4)); /* STAGE / SAVEFILE */
+                    && (sActiveCategory == CAT_STAGE || sActiveCategory == CAT_SAVE));
     if (relevant) ghost_abort_race();
 #endif
 }
@@ -1483,9 +1655,8 @@ static void sub_int_change(const SubItem *it, s32 delta) {
 }
 
 /* ---------------------------------------------------------------------------
-   Z-hold-to-reset: snapshot every menu var's boot default once (before any change
-   is possible — the first time a submenu is shown), then restore the active
-   category's vars when Z is held ~1 s.
+   Z-hold-to-reset: snapshot every menu var's default at boot, then restore the
+   active category's vars when Z is held.
    --------------------------------------------------------------------------- */
 #define MAX_DEFAULTS 200
 static s32 *sDefVar[MAX_DEFAULTS];
@@ -1495,25 +1666,40 @@ static s32  sDefCaptured = 0;
 static s32  sZHold       = 0;
 #define ZHOLD_FRAMES (PRACTICE_FPS / 2)   /* ~0.5 s */
 
-static void capture_defaults(void) {
-    s32 c, i;
-    if (sDefCaptured) return;
-    sDefCaptured = 1;
-    for (c = 0; c < N_CATS; c++) {
-        const SubItem *it = sCats[c].items;
-        s32 n = sCats[c].count;
-        for (i = 0; i < n && sDefCount < MAX_DEFAULTS; i++) {
-            if (it[i].var) {
-                sDefVar[sDefCount] = it[i].var;
-                sDefVal[sDefCount] = *it[i].var;
-                sDefCount++;
-            }
+static void capture_list(const SubItem *it, s32 n) {
+    s32 i;
+    for (i = 0; i < n && sDefCount < MAX_DEFAULTS; i++) {
+        if (it[i].var) {
+            sDefVar[sDefCount] = it[i].var;
+            sDefVal[sDefCount] = *it[i].var;
+            sDefCount++;
         }
     }
 }
-static void reset_category(s32 cat) {
-    const SubItem *it = sCats[cat].items;
-    s32 n = sCats[cat].count, i, j;
+
+/* pages without their own reset that Z resets like a category */
+static s32 page_resets(s32 page) {
+    return page == PAGE_VALUES || page == PAGE_INPUT || page == PAGE_HUD_OTHER
+        || page == PAGE_MISC_TIMER;
+}
+
+/* Called at boot BEFORE the stored settings are read: these are the values Z
+   goes back to. */
+void practice_menu_capture_defaults(void) {
+    const SubItem *it;
+    s32 c, n;
+    if (sDefCaptured) return;
+    sDefCaptured = 1;
+    for (c = 0; c < N_CATS; c++) capture_list(sCats[c].items, sCats[c].count);
+    for (c = 0; c <= PAGE_PRESETS; c++) {
+        if (!page_resets(c)) continue;
+        page_list(c, &it, &n);
+        capture_list(it, n);
+    }
+}
+
+static void reset_list(const SubItem *it, s32 n) {
+    s32 i, j;
     for (i = 0; i < n; i++) {
         if (!it[i].var) continue;
         for (j = 0; j < sDefCount; j++) {
@@ -1523,21 +1709,34 @@ static void reset_category(s32 cat) {
     }
 }
 
+static void reset_category(s32 cat) {
+    const SubItem *it = sCats[cat].items, *sub;
+    s32 n = sCats[cat].count, i, m;
+    reset_list(it, n);
+    for (i = 0; i < n; i++) {
+        if (it[i].enterPage != 0 && page_resets(it[i].enterPage)) {
+            page_list(it[i].enterPage, &sub, &m);
+            reset_list(sub, m);
+        }
+    }
+}
+
 /* ---------------------------------------------------------------------------
    Submenu update
    --------------------------------------------------------------------------- */
+static s32 action_asks(const SubItem *it) {
+    if (it->action == preset_save_action) return sPresetVis;   /* would overwrite */
+    return it->action == preset_delete_action || it->action == reset_all_action;
+}
+
 static void update_submenu(void) {
     u16 p = gPlayer1Controller->buttonPressed;
     u16 d = gPlayer1Controller->buttonDown;
     const SubItem *cur;
 
-    capture_defaults();   /* runs once, on the first submenu frame (vars pristine) */
-
     /* Z held ~1 s on a category submenu resets that category to defaults
-       (NOT on the presets page — Z-hold clears the hovered preset there).
        Same hold on the color pages resets that page's colors to vanilla. */
-    if (sPage == PAGE_SUBMENU && (d & Z_TRIG)
-        && sCats[sActiveCategory].items != sPresetItems) {
+    if ((sPage == PAGE_SUBMENU || page_resets(sPage)) && (d & Z_TRIG)) {
         if (++sZHold == ZHOLD_FRAMES) {
             s32 transpReset = 0;
 #if PRACTICE_ENABLE_GHOSTS
@@ -1556,7 +1755,17 @@ static void update_submenu(void) {
                 }
             }
 #endif
-            if (!transpReset) reset_category(sActiveCategory);
+            if (!transpReset && sPage == PAGE_SUBMENU) {
+                reset_category(sActiveCategory);
+            } else if (!transpReset) {
+                const SubItem *pi;
+                s32 pn;
+                page_list(sPage, &pi, &pn);
+                reset_list(pi, pn);
+            }
+#if PRACTICE_ENABLE_SETTINGS
+            settings_mark_dirty();
+#endif
             menu_sfx(SOUND_MENU_PAUSE);
         }
     } else if ((d & Z_TRIG)
@@ -1592,72 +1801,15 @@ static void update_submenu(void) {
     build_vis_list();
 
     /* DPAD Up/Down navigation (tap + hold-repeat) */
-    if (sNavStepU && sVisCount > 0) {
-        sSubCursor = (sSubCursor > 0) ? sSubCursor - 1 : sVisCount - 1;   /* wrap to bottom */
-        if (sSubCursor < sSubScrollOff) sSubScrollOff = sSubCursor;
-        if (sSubCursor >= sSubScrollOff + ROWS_VIS)
-            sSubScrollOff = sSubCursor - ROWS_VIS + 1;
-        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
-    }
-    if (sNavStepD && sVisCount > 0) {
-        sSubCursor = (sSubCursor < sVisCount - 1) ? sSubCursor + 1 : 0;   /* wrap to top */
-        if (sSubCursor < sSubScrollOff) sSubScrollOff = sSubCursor;
-        if (sSubCursor >= sSubScrollOff + ROWS_VIS)
-            sSubScrollOff = sSubCursor - ROWS_VIS + 1;
-        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
-    }
+    if (sNavStepU && sVisCount > 0) sub_move(-1);
+    if (sNavStepD && sVisCount > 0) sub_move(1);
 
     if (sVisCount == 0) return;
     cur = sVisList[sSubCursor];
 
-#if PRACTICE_ENABLE_SETTINGS
-    if (cur->stype == STYPE_PRESET) {
-        static s32 sPresetZHold = 0;
-        /* virtual RESET slot — C-Up only, restores the boot defaults
-           (= vanilla settings). A/Z deliberately just buzz. */
-        if (cur->imin == PRESET_SLOT_RESET) {
-            if (p & A_BUTTON) menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-            if (p & U_CBUTTONS) {
-                settings_apply_defaults();
-                gPracPreset = 0; gStageRtaPreset = 0;   /* clear hard presets */
-                settings_mark_dirty();
-                menu_sfx(SOUND_MENU_STAR_SOUND);
-            }
-            return;
-        }
-        if (p & A_BUTTON) {           /* store current settings */
-            if (settings_preset_save(cur->imin) == 0) {
-                menu_sfx(SOUND_MENU_STAR_SOUND);
-            } else {
-                menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-            }
-        }
-        if (p & U_CBUTTONS) {         /* load (empty = defaults) */
-            if (settings_preset_load(cur->imin) == 0) {
-                gPracPreset = 0; gStageRtaPreset = 0;   /* a CUSTOM/other load
-                                                            turns the hard presets off */
-                settings_mark_dirty();
-                menu_sfx(SOUND_MENU_STAR_SOUND);
-            } else {
-                menu_sfx(SOUND_MENU_CAMERA_BUZZ);
-            }
-        }
-        if (d & Z_TRIG) {             /* hold 0.5 s = clear slot */
-            if (++sPresetZHold == ZHOLD_FRAMES) {
-                settings_preset_clear(cur->imin);
-                menu_sfx(SOUND_MENU_PAUSE);
-            }
-        } else {
-            sPresetZHold = 0;
-        }
-        return;   /* presets consume all item input */
-    }
-#endif
-
-    /* A is ONLY for going deeper: enter a nested page (e.g. DISPLAY=ACTIONS, or a
-       CUSTOMIZE child list) or run an ACTION item. It does NOT toggle/cycle/adjust
-       a normal setting — those are C-Left/C-Right only. (B goes back, DPAD navs.) */
-    if (p & A_BUTTON) {
+    /* A does what the row offers: open a page, run an action, switch or go to the
+       next value. Right opens a page too, as its arrow says. */
+    if ((p & A_BUTTON) || ((p & R_JPAD) && cur->stype == STYPE_LABEL)) {
         /* enterPage with no var = always enter (CUSTOMIZE children); with a var =
            enter only when the cycle sits on enterVal (e.g. DISPLAY=ACTIONS). */
         if (cur->enterPage != 0 && (cur->var == NULL || *cur->var == cur->enterVal)) {
@@ -1674,47 +1826,54 @@ static void update_submenu(void) {
             return;
         }
         if (cur->stype == STYPE_ACTION) {
-            /* Plain action = "hover + A applies" (e.g. 120 STAR FILE). Runs the
-               action and stays in the menu; feedback comes from the gSfApplied
-               block below (no extra menu sfx — the jingle IS the feedback). */
-            if (cur->action) cur->action();
-        } else if (cur->stype == STYPE_CYCLE && cur->action) {
-            /* CYCLE item with an action = "select with C-L/C-R, APPLY with A"
-               (e.g. SAVEFILE presets). A runs the action; it does NOT cycle. */
-            cur->action();
+            /* what cannot be undone asks once more */
+            if (action_asks(cur) && sConfirm != cur) {
+                sConfirm = cur;
+                menu_sfx(SOUND_MENU_CHANGE_SELECT);
+            } else {
+                sConfirm = NULL;
+                if (cur->action) cur->action();
+            }
         } else if ((cur->stype == STYPE_CYCLE || cur->stype == STYPE_TOGGLE)
-                   && cur->onChange) {
-            /* A RE-APPLIES the current selection without changing the value
-               (PRAC/STAGERTA presets, SAVEFILE FOR-n selectors, ...). Lets you
-               re-fire a preset that is already ON, or re-write a savefile state. */
+                   && *cur->var != 0
+                   && sPage == PAGE_SUBMENU && sActiveCategory == CAT_SAVE) {
+            /* save file states: A applies the shown one again */
             cur->onChange();
             menu_sfx(SOUND_MENU_CHANGE_SELECT);
+        } else if (cur->stype == STYPE_CYCLE || cur->stype == STYPE_TOGGLE) {
+            sub_activate(cur);
         }
-        if (gSfApplied) {
-            /* The castle-warp jingle (same as exiting a course to the lobby)
-               + an "APPLIED!" footer message for feedback. */
-            play_sound(SOUND_MENU_MARIO_CASTLE_WARP2, gGlobalSoundSource);
-            sApplyMsgTimer = 60;   /* ~2s @30fps */
-            gSfApplied = 0;
-        }
+        sf_applied_feedback();
     }
 
-    /* C-Right: cycle forward / toggle / INT increase (NOT actions — those are A). */
-    if (p & R_CBUTTONS) {
+    /* D-pad Left/Right: one value per press; numbers go on while held, faster
+       after a while */
+    if (cur->stype == STYPE_INT) {
+        if (sNavStepL || sNavStepR) {
+            s32 step = (sNavFrames < 30) ? 1 : (sNavFrames < 75) ? 5 : 10;
+            sub_int_change(cur, sNavStepR ? step : -step);
+        }
+    } else if (cur->stype == STYPE_TOGGLE || cur->stype == STYPE_CYCLE) {
+        if (p & R_JPAD)      sub_activate(cur);
+        else if (p & L_JPAD) sub_cycle_back(cur);
+    }
+
+    /* The C buttons do the same. */
+    if ((p & R_CBUTTONS) && cur->stype != STYPE_ACTION) {
         if (cur->stype == STYPE_INT)
             sub_int_change(cur, 1);
-        else if (cur->stype != STYPE_ACTION)
+        else
             sub_activate(cur);
-        if (cur->stype != STYPE_ACTION) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
         sHoldDir = 1; sHoldFrames = 0;
     }
     /* C-Left: cycle back or INT decrease */
-    if (p & L_CBUTTONS) {
+    if ((p & L_CBUTTONS) && cur->stype != STYPE_ACTION) {
         if (cur->stype == STYPE_INT)
             sub_int_change(cur, -1);
         else
             sub_cycle_back(cur);
-        if (cur->stype != STYPE_ACTION) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+        menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
         sHoldDir = -1; sHoldFrames = 0;
     }
 
@@ -1788,7 +1947,8 @@ static void update_categories(void) {
     if (d & Z_TRIG) {
         if (++sZHold == ZHOLD_FRAMES) {
             settings_apply_defaults();
-            gPracPreset = 0; gStageRtaPreset = 0;
+            gPresetOn = 0;
+            savefile_own_back();
             settings_mark_dirty();
             menu_sfx(SOUND_MENU_PAUSE);
         }
@@ -1805,12 +1965,14 @@ static void update_categories(void) {
     if (sCatCursor < sCatScroll) sCatScroll = sCatCursor;
     if (sCatCursor >= sCatScroll + ROWS_VIS) sCatScroll = sCatCursor - ROWS_VIS + 1;
 
-    if (p & A_BUTTON) {
+    if (p & (A_BUTTON | R_JPAD)) {
+        sNavActive      = 0;
         sActiveCategory = sCatCursor;
         sSubCursor      = 0;
         sSubScrollOff   = 0;
         sHoldDir        = 0;
         sHoldFrames     = 0;
+        sNavDepth       = 0;
         sPage           = PAGE_SUBMENU;
         menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
     }
@@ -1846,19 +2008,28 @@ static void update_levelsel(void) {
     u16 d = gPlayer1Controller->buttonDown;
     s32 idx;
 
+    lvl_fix_cursor();
+
     /* DPAD navigation (tap + hold-repeat), row-major 2-column grid with scroll.
        Up/Down wrap: past the top row jumps to the last row and vice versa. */
     if (sNavStepU) { sLvlRow = (sLvlRow > 0) ? sLvlRow - 1 : LVL_ROWS_TOTAL - 1; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
     if (sNavStepD) { sLvlRow = ((sLvlRow + 1) * LVL_COLS < N_SEL) ? sLvlRow + 1 : 0; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
     /* Left/Right wrap between the two columns: left at col 0 jumps to col 1 (if
-       that cell exists on this row) and vice versa. */
-    if (sNavStepL) {
+       that cell exists on this row) and vice versa. With one column they move a
+       page. */
+    if (LVL_COLS == 1) {
+        s32 old = sLvlRow;
+        if (sNavStepL) sLvlRow = (sLvlRow > LVL_VIS) ? sLvlRow - LVL_VIS : 0;
+        if (sNavStepR) sLvlRow = (sLvlRow + LVL_VIS < N_SEL) ? sLvlRow + LVL_VIS : N_SEL - 1;
+        if (sLvlRow != old) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
+    }
+    if (LVL_COLS == 2 && sNavStepL) {
         s32 old = sLvlCol;
         if (sLvlCol == 1) sLvlCol = 0;
         else if ((sLvlRow * LVL_COLS + 1) < N_SEL) sLvlCol = 1;   /* wrap to col 1 */
         if (sLvlCol != old) menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
     }
-    if (sNavStepR) {
+    if (LVL_COLS == 2 && sNavStepR) {
         s32 old = sLvlCol;
         if (sLvlCol == 0 && (sLvlRow * LVL_COLS + 1) < N_SEL) sLvlCol = 1;
         else sLvlCol = 0;                                        /* wrap to col 0 */
@@ -1915,6 +2086,35 @@ static void update_levelsel(void) {
 }
 
 /* ---------------------------------------------------------------------------
+   Menu look: dark panel, light bar + the game's star on the chosen row, thin
+   scroll bar on the right, one help line at the bottom.
+   --------------------------------------------------------------------------- */
+#define PANEL_X   6
+#define PANEL_W   308
+#define FOOT_Y    16
+#define ROW_X     30   /* names start here, the star sits left of them */
+
+/* bar + star; x0/w = bar, y = text row */
+static void menu_cursor(s32 x0, s32 w, s32 y) {
+    s32 top = (gPgfxStyle == PGFX_STYLE_SM64) ? 224 - y : PGFX_SY(y) - 4;
+    pgfx_box(x0, top - 1, w, 18, 255, 255, 255, 50);
+    pgfx_star(x0 + 1, top);
+}
+
+static void menu_scrollbar(s32 first, s32 vis, s32 total, s32 yTop, s32 step) {
+    s32 top = PGFX_SY(yTop), h = (vis - 1) * step + PGFX_CH, bh, by;
+    if (total <= vis) return;
+    bh = h * vis / total;
+    by = (h - bh) * first / (total - vis);
+    pgfx_box(309, top, 2, h, 255, 255, 255, 40);
+    pgfx_box(309, top + by, 2, bh, 255, 255, 255, 200);
+}
+
+static void menu_footer(const char *s) {
+    if (pgfx_strw(s) <= MX_RIGHT - MX_LEFT) pgfx_str(MX_LEFT, FOOT_Y, s);
+}
+
+/* ---------------------------------------------------------------------------
    OTHER warps page (single column, scrolls)
    --------------------------------------------------------------------------- */
 static s32 item_y(s32 idx_in_view);   /* defined in the render helpers below */
@@ -1962,13 +2162,10 @@ static void render_levelsel_other(void) {
     for (i = sOthScroll; i < N_OTHER && (i - sOthScroll) < ROWS_VIS; i++) {
         y = item_y(i - sOthScroll);
         if (y < 20) break;
-        if (i == sOthCursor) pgfx_str(MX_LEFT, y, ">");
-        pgfx_str(MX_LEFT + PGFX_SP + 2, y, sLevelsOther[i].name);
+        if (i == sOthCursor) menu_cursor(PANEL_X, PANEL_W, y);
+        pgfx_str(ROW_X, y, sLevelsOther[i].name);
     }
-    if (sOthScroll > 0)
-        pgfx_str(PRACTICE_SCREEN_W / 2 - 4, MY_ITEMS + MY_STEP - 5, "[");
-    if (sOthScroll + ROWS_VIS < N_OTHER)
-        pgfx_str(PRACTICE_SCREEN_W / 2 - 4, item_y(ROWS_VIS) + 3, "\\");
+    menu_scrollbar(sOthScroll, ROWS_VIS, N_OTHER, MY_ITEMS, MY_STEP);
 }
 
 /* ---------------------------------------------------------------------------
@@ -2136,8 +2333,6 @@ static void gb_relname(char *out, s32 gi) {
 }
 
 static void ghost_browse_open(void) {
-    sSavedSubCursor = sSubCursor;       /* B returns to this GHOSTS submenu spot */
-    sSavedSubScroll = sSubScrollOff;
     sGBn = 0; sGBdepth = 0; sGBcur = 0; sGBscr = 0; sGBsort = 0;
     sGBState = 0;
     sGBNameFocus = 0;
@@ -2677,8 +2872,8 @@ static void update_ghost_browse(void) {
         if (sNavStepU && sGBviewN > 0) { sGBcur = (sGBcur > 0) ? sGBcur - 1 : sGBviewN - 1; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
         if (sNavStepD && sGBviewN > 0) { sGBcur = (sGBcur < sGBviewN - 1) ? sGBcur + 1 : 0; menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE); }
     }
-    if (sGBdepth == 2 && (p & (L_CBUTTONS | R_CBUTTONS))) {
-        sGBsort = (p & R_CBUTTONS) ? (sGBsort + 1) % 3 : (sGBsort + 2) % 3;
+    if (sGBdepth == 2 && (p & (L_CBUTTONS | R_CBUTTONS | L_JPAD | R_JPAD))) {
+        sGBsort = (p & (R_CBUTTONS | R_JPAD)) ? (sGBsort + 1) % 3 : (sGBsort + 2) % 3;
         menu_sfx(SOUND_MENU_CHANGE_SELECT);
     }
 #if PRACTICE_ENABLE_GHOSTS
@@ -2832,14 +3027,14 @@ static void gb_render_sel_name(void) {
         for (p = "BY "; *p; p++) line[j++] = *p;
         for (k = 0; k < 15 && sGB[gi].player[k]; k++) line[j++] = sGB[gi].player[k];
         line[j] = '\0';
-        pgfx_str_r(MX_RIGHT, 10, line);
+        pgfx_str_r(MX_RIGHT, FOOT_Y, line);
         return;
     }
 #endif
     for (p = "NAME "; *p; p++) line[j++] = *p;
     for (k = 0; k < 12 && sGB[gi].name[k] && sGB[gi].name[k] != '.'; k++) line[j++] = sGB[gi].name[k];
     line[j] = '\0';
-    pgfx_str_r(MX_RIGHT, 10, line);
+    pgfx_str_r(MX_RIGHT, FOOT_Y, line);
 }
 
 /* ONLINE: the page-header string — "PROFILE: <name>" while viewing a player's profile
@@ -2868,6 +3063,16 @@ static void gb_render_scope(void) {
         pgfx_str(MX_LEFT, MY_HEAD - 16, "C-UP PLAYER  C-DN MINE");
     else
         pgfx_str(MX_LEFT, MY_HEAD - 16, "C-DN: MY GHOSTS");
+}
+
+/* the level select's names; ghost_level_abbr also names the folders, so it stays */
+static const char *gb_level_label(s16 level) {
+    if (level == LEVEL_VCUTM) return "VC";
+    if (level == LEVEL_WMOTR) return "CLOUD";
+    if (level == LEVEL_COTMC) return "MC";
+    if (level == LEVEL_TOTWC) return "WC";
+    if (level == LEVEL_SA)    return "AQUA";
+    return ghost_level_abbr(level);
 }
 
 static void render_ghost_browse(void) {
@@ -2917,8 +3122,8 @@ static void render_ghost_browse(void) {
                 s32 x = (c == 0) ? LVL_COL0_X : LVL_COL1_X;
                 idx = row * 2 + c;
                 if (idx >= sGBviewN) continue;
-                if (idx == sGBcur) pgfx_str(x, y, ">");
-                pgfx_str(x + PGFX_SP + 2, y, ghost_level_abbr((s16) sGBview[idx]));
+                if (idx == sGBcur) menu_cursor(x - 4, 148, y);
+                pgfx_str(x + PGFX_SP + 7, y, gb_level_label((s16) sGBview[idx]));
             }
         }
         if (sGBscr > 0)              pgfx_str(300, LVL_TOP - 5, "[");
@@ -2934,8 +3139,8 @@ static void render_ghost_browse(void) {
             gb_var_name(sGBselLevel, (u8) sGBview[i], nm);
             nlines = gb_name_lines(nm);         /* matches gb_wrap2's break point */
             if (cy - (nlines - 1) * GB_VLINE_H < 24) break;   /* no vertical room */
-            if (i == sGBcur) pgfx_str(MX_LEFT, cy, ">");
-            gb_wrap2(MX_LEFT + PGFX_SP + 2, cy, cy - GB_VLINE_H, nm);
+            if (i == sGBcur) pgfx_star(PANEL_X + 1, PGFX_SY(cy) - 4);
+            gb_wrap2(ROW_X, cy, cy - GB_VLINE_H, nm);
             cy -= nlines * GB_VLINE_H + GB_VAR_GAP;
             shown++;
         }
@@ -2948,18 +3153,18 @@ static void render_ghost_browse(void) {
     for (i = sGBscr; i < sGBviewN && (i - sGBscr) < ROWS_VIS; i++) {
         y = item_y(i - sGBscr);
         if (y < 20) break;
-        if (i == sGBcur) pgfx_str(MX_LEFT, y, ">");
+        if (i == sGBcur) menu_cursor(PANEL_X, PANEL_W, y);
         gb_fmt_time(sGB[sGBview[i]].time, buf);
-        pgfx_str_timer(MX_LEFT + PGFX_SP + 2, y, buf);
+        pgfx_str_timer(ROW_X, y, buf);
         {   /* TIMING tag right after the time (gTimerDisplayMode): X = XCAM,
                GX = GRABX, G = GRAB/ALWAYS (both stop at the grab frame) */
             u8 mth = sGB[sGBview[i]].method;
             const char *tag = (mth == 1) ? "X" : (mth == 3) ? "GX" : "G";
-            pgfx_str(MX_LEFT + PGFX_SP + 2 + pgfx_strw_timer(buf) + PGFX_SP, y, tag);
+            pgfx_str(ROW_X + pgfx_strw_timer(buf) + PGFX_SP, y, tag);
         }
     }
     pgfx_str(MX_LEFT + PGFX_SP + 2, item_y(ROWS_VIS),
-             (sGBsort == 0) ? "C BEST" : (sGBsort == 1) ? "C WORST" : "C NEW");
+             (sGBsort == 0) ? "< BEST >" : (sGBsort == 1) ? "< WORST >" : "< NEW >");
     if (sGBscr > 0)
         pgfx_str(PRACTICE_SCREEN_W / 2 - 4, MY_ITEMS + MY_STEP - 5, "[");
     if (sGBscr + ROWS_VIS < sGBviewN)
@@ -2989,6 +3194,8 @@ void practice_menu_update(void) {
     compute_nav();
 
     p = gPlayer1Controller->buttonPressed;
+
+    if (p & ~A_BUTTON) sConfirm = NULL;   /* any other button calls it off */
 
     /* R: toggle between CATEGORIES and LEVEL SELECT from anywhere (not while
        the reposition editor owns the input) */
@@ -3051,64 +3258,16 @@ void practice_menu_update(void) {
             return;
         }
 #endif
-#if PRACTICE_ENABLE_SOUND_MUTE
-        if (sPage == PAGE_MUTE_SOUNDS) {
-            sPage         = PAGE_MUSIC;   /* MUTE lives inside MUSIC now */
-            sSubCursor    = 0;
-            sSubScrollOff = 0;
-            menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
-            return;
-        }
-#endif
-#if PRACTICE_ENABLE_CAP_EMBLEM
-        /* ALPHA (cap letter) is a child of MARIO */
-        if (sPage == PAGE_EMBLEM) {
-            sPage         = PAGE_MARIO;
-            sSubCursor    = 0;
-            sSubScrollOff = 0;
-            menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
-            return;
-        }
-#endif
-        /* HUD font/input display pages go up to PAGE_CUST_HUD */
-        if (sPage == PAGE_HUD_COLOR || sPage == PAGE_ID_COLOR) {
-            sPage         = PAGE_CUST_HUD;
-            sSubCursor    = 0;
-            sSubScrollOff = 0;
-            menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
-            return;
-        }
-#if PRACTICE_ENABLE_MISC_COLORS
-        /* STARS/COINS children go directly to CUSTOMIZE (PAGE_SUBMENU) */
-        if (sPage == PAGE_COIN_Y || sPage == PAGE_COIN_B || sPage == PAGE_COIN_R) {
-            sPage         = PAGE_COINS;
-            sSubCursor    = 0;
-            sSubScrollOff = 0;
-            menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
-            return;
-        }
-#endif
-        if (sPage == PAGE_MARIO || sPage == PAGE_PETS
-            || sPage == PAGE_MUSIC || sPage == PAGE_MENUCFG
-            || sPage == PAGE_VALUES_CUSTOM || sPage == PAGE_HUD_EDIT
-            || sPage == PAGE_DEFINE
-            || sPage == PAGE_INPUT || sPage == PAGE_MISC
-            || sPage == PAGE_HUD_OTHER || sPage == PAGE_CUST_HUD
-            || sPage == PAGE_MISC_TIMER
-#if PRACTICE_ENABLE_GHOSTS
-            || sPage == PAGE_GHOST_MISCT
-#endif
-#if PRACTICE_ENABLE_MISC_COLORS
-            || sPage == PAGE_STARCOL || sPage == PAGE_COINS
-#endif
-            ) {
+        if (sPage != PAGE_CATEGORIES && sPage != PAGE_SUBMENU
+            && sPage != PAGE_LEVELSEL && sNavDepth > 0) {
 #if PRACTICE_ENABLE_HUD_REPOSITION
             if (sPage == PAGE_HUD_EDIT) hud_repos_close();
 #endif
-            /* leave the nested page, restore the parent submenu's cursor */
-            sPage         = PAGE_SUBMENU;
-            sSubCursor    = sSavedSubCursor;
-            sSubScrollOff = sSavedSubScroll;
+            /* back to the page this one was opened from */
+            sNavDepth--;
+            sPage         = sNavStack[sNavDepth].page;
+            sSubCursor    = sNavStack[sNavDepth].cursor;
+            sSubScrollOff = sNavStack[sNavDepth].scroll;
             sHoldDir      = 0;
             sHoldFrames   = 0;
             menu_sfx(SOUND_MENU_MESSAGE_NEXT_PAGE);
@@ -3130,6 +3289,7 @@ void practice_menu_update(void) {
 #endif
 #if PRACTICE_ENABLE_VALUES
     else if (sPage == PAGE_VALUES_CUSTOM) {
+        p |= (p >> 8) & 0xF;   /* the D-pad does the same as the C buttons */
         values_custom_input(p, gPlayer1Controller->buttonDown);
         if (p & (U_CBUTTONS | D_CBUTTONS | L_CBUTTONS | R_CBUTTONS | Z_TRIG))
             menu_sfx(SOUND_MENU_CHANGE_SELECT);
@@ -3161,20 +3321,71 @@ static void render_categories(void) {
     for (i = sCatScroll; i < N_CATS && (i - sCatScroll) < ROWS_VIS; i++) {
         y = item_y(i - sCatScroll);
         if (y < 20) break;
-        if (i == sCatCursor) pgfx_str(MX_LEFT, y, ">");
-        pgfx_str(MX_LEFT + PGFX_SP + 2, y, sCatNames[i]);
-        pgfx_str_r(MX_RIGHT, y, ">");  /* arrow hints: press A */
+        if (i == sCatCursor) menu_cursor(PANEL_X, PANEL_W, y);
+        pgfx_str(ROW_X, y, sCatNames[i]);
     }
-    /* scroll indicators */
-    if (sCatScroll > 0)
-        pgfx_str(PRACTICE_SCREEN_W / 2 - 4, MY_ITEMS + MY_STEP - 5, "[");
-    if (sCatScroll + ROWS_VIS < N_CATS)
-        pgfx_str(PRACTICE_SCREEN_W / 2 - 4, item_y(ROWS_VIS) + 3, "\\");
+    menu_scrollbar(sCatScroll, ROWS_VIS, N_CATS, MY_ITEMS, MY_STEP);
+    menu_footer(sCatHelp[sCatCursor]);
 }
 
 /* ---------------------------------------------------------------------------
    Submenu render
    --------------------------------------------------------------------------- */
+/* a switched-off row is drawn grey */
+static s32 item_is_off(const SubItem *it) {
+    if (it->var == NULL) return 0;
+    if (it->stype == STYPE_TOGGLE) return *it->var == 0;
+    if (it->stype == STYPE_CYCLE && it->cycleLabels) {
+        const char *l = it->cycleLabels[*it->var];
+        return l[0] == 'O' && l[1] == 'F' && l[2] == 'F' && l[3] == 0;
+    }
+    return 0;
+}
+
+static const char *item_help(const SubItem *it) {
+    s32 i;
+    if (it == sConfirm) return "PRESS A AGAIN TO DO IT";
+    if (it->stype == STYPE_ACTION) {
+        if (it->action == preset_save_action) return "MAKES A MODE OF ALL SETTINGS";
+        if (it->action == reset_all_action)   return "ALL SETTINGS LIKE AT FIRST";
+        return "";
+    }
+#if PRACTICE_ENABLE_LEVEL_RESET
+    if (it->var == &gResetMode) {
+        static const char *const sText[] = {
+            "STARTS AGAIN RIGHT AWAY", "BACK TO THE LAST ENTRANCE",
+            "PICK A STAR FIRST", "LOADS ALL ANEW, TAKES LONGER"
+        };
+        return sText[gResetMode & 3];
+    }
+#endif
+    if ((it->var == &gPracPreset || it->var == &gStageRtaPreset || it->var == &sCustomMode)
+        && *it->var) {
+        return "OFF BRINGS YOUR SETTINGS BACK";
+    }
+    for (i = 0; i < N_HELP; i++) {
+        if ((it->var != NULL) ? (sHelp[i].var == it->var)
+                              : (it->enterPage != 0 && sHelp[i].page == it->enterPage)) {
+            return sHelp[i].text;
+        }
+    }
+    if (it->stype == STYPE_INT) return "HOLD LEFT OR RIGHT: FASTER";
+    return "";
+}
+
+/* values end here, so the right arrow fits behind them */
+#define VAL_R (MX_RIGHT - 12)
+
+/* little arrows around the value under the cursor: Left/Right change it */
+static void value_arrows(s32 w, s32 y, s32 left, s32 right) {
+    s32 mid = ((gPgfxStyle == PGFX_STYLE_SM64) ? 224 - y : PGFX_SY(y) - 4) + 8;
+    s32 i;
+    for (i = 0; i < 5; i++) {
+        if (left)  pgfx_box(VAL_R - w - 10 + i, mid - i, 1, 2 * i + 1, 255, 255, 255, 230);
+        if (right) pgfx_box(VAL_R + 6 + 4 - i, mid - i, 1, 2 * i + 1, 255, 255, 255, 230);
+    }
+}
+
 static void render_submenu(void) {
     s32 i, y;
     const SubItem *it;
@@ -3183,71 +3394,68 @@ static void render_submenu(void) {
 
     for (i = 0; i < ROWS_VIS && (sSubScrollOff + i) < sVisCount; i++) {
         s32 idx = sSubScrollOff + i;
-        s32 xbase, nameX, lead;
+        s32 nameX, lead;
         const char *nm;
 
         it = sVisList[idx];
         y  = item_y(i);
         if (y < 20) break;
 
-        xbase = MX_LEFT + (it->indent ? PGFX_SP * 2 : 0);
-        nameX = xbase + PGFX_SP + 2;
+        if (it->stype == STYPE_HEADER) {
+            s32 lx = MX_LEFT + pgfx_strw(it->name) + 4;
+            gPgfxDim = 1;
+            pgfx_str(MX_LEFT, y, it->name);
+            gPgfxDim = 0;
+            pgfx_box(lx, PGFX_SY(y) + 4, MX_RIGHT - lx, 1, 255, 255, 255, 70);
+            continue;
+        }
 
-        /* Count leading spaces baked into the name so the cursor can sit right
-           in front of the *visible* text (otherwise it floats to the left). */
+        /* indentation = the leading spaces of the name, two per level */
         lead = 0;
         nm = it->name;
-        while (nm[lead] == ' ') lead++;
+        while (*nm == ' ') { nm++; lead++; }
+        if (it->indent && lead < 2) lead = 2;
+        nameX = ROW_X + lead * 6;
 
-        /* cursor marker — one char left of the first visible glyph */
-        if (idx == sSubCursor) pgfx_str(nameX + lead * PGFX_SP - PGFX_SP, y, ">");
-
-        /* child link connector ("]" = corner glyph) for indented sub-items, so it
-           reads as belonging to the toggle above it (BIND under FSPEED/VSPEED/LAG,
-           SLOT under CUSTOM, and every other indented row in the menu). */
-        if (it->indent) pgfx_str(nameX, y, "]");
-
-        /* name */
-        pgfx_str(nameX, y, it->name);
+        if (idx == sSubCursor) menu_cursor(PANEL_X, PANEL_W, y);
+        else                   gPgfxDim = item_is_off(it);
+        pgfx_str(nameX, y, nm);
 
         /* value (right-aligned) */
         if (it->stype == STYPE_TOGGLE && it->var) {
-            pgfx_str_r(MX_RIGHT, y, *it->var ? "ON" : "OFF");
+            pgfx_str_r(VAL_R, y, *it->var ? "ON" : "OFF");
+            if (idx == sSubCursor) value_arrows(pgfx_strw(*it->var ? "ON" : "OFF"), y, 1, 1);
         } else if (it->stype == STYPE_CYCLE && it->var && it->cycleLabels) {
             if (it->enterPage != 0 && *it->var == it->enterVal) {
                 /* this value opens a sub-page: label + a ">" A-enter hint */
                 pgfx_str_r(MX_RIGHT - PGFX_SP * 2, y, it->cycleLabels[*it->var]);
                 pgfx_str_r(MX_RIGHT, y, ">");
             } else {
-                pgfx_str_r(MX_RIGHT, y, it->cycleLabels[*it->var]);
+                pgfx_str_r(VAL_R, y, it->cycleLabels[*it->var]);
+                if (idx == sSubCursor) value_arrows(pgfx_strw(it->cycleLabels[*it->var]), y, 1, 1);
             }
-        } else if (it->stype == STYPE_PRESET) {
-#if PRACTICE_ENABLE_SETTINGS
-            if (it->imin == PRESET_SLOT_RESET) {
-                pgfx_str_r(MX_RIGHT, y, "VANILLA");   /* load-only (C-Up) */
-            } else {
-                pgfx_str_r(MX_RIGHT, y, settings_preset_used(it->imin) ? "SAVED" : "EMPTY");
-            }
-#endif
         } else if (it->stype == STYPE_INT && it->var) {
-            pgfx_int_r(MX_RIGHT, y, *it->var);
+            s32 v = *it->var, w = gPgfxSP;
+            pgfx_int_r(VAL_R, y, v);
+            if (v < 0) { v = -v; w += gPgfxSP; }
+            while (v > 9) { v /= 10; w += gPgfxSP; }
+            if (idx == sSubCursor) value_arrows(w, y, *it->var > it->imin, *it->var < it->imax);
         } else if (it->stype == STYPE_ACTION) {
-            pgfx_str_r(MX_RIGHT, y, "APPLY");   /* hover + A runs it */
+            pgfx_str_r(MX_RIGHT, y, (it == sConfirm) ? "SURE?" : "PRESS A");
         } else if (it->stype == STYPE_LABEL && it->enterPage != 0) {
             pgfx_str_r(MX_RIGHT, y, ">");   /* opens a sub-page */
         }
+        gPgfxDim = 0;
     }
 
-    /* scroll indicators */
-    if (sSubScrollOff > 0)
-        pgfx_str(PRACTICE_SCREEN_W / 2 - 4, MY_ITEMS + MY_STEP - 5, "[");
-    if (sSubScrollOff + ROWS_VIS < sVisCount)
-        pgfx_str(PRACTICE_SCREEN_W / 2 - 4, item_y(ROWS_VIS) + 3, "\\");
+    menu_scrollbar(sSubScrollOff, ROWS_VIS, sVisCount, MY_ITEMS, MY_STEP);
 
-    /* Footer: transient "APPLIED!" message after an A-apply (SAVEFILE presets). */
+    /* Footer: "APPLIED" for a moment after an A-apply, otherwise the help line */
     if (sApplyMsgTimer > 0) {
-        pgfx_str(MX_LEFT, 8, "APPLIED");
+        menu_footer(sApplyMsg);
         sApplyMsgTimer--;
+    } else if (sVisCount > 0) {
+        menu_footer(item_help(sVisList[sSubCursor]));
     }
 }
 
@@ -3263,10 +3471,11 @@ static void lvl_append_uint(char *b, s32 *i, s32 v) {
 }
 
 static void render_levelsel(void) {
-    static const s32 colX[LVL_COLS] = { LVL_COL0_X, LVL_COL1_X };
+    static const s32 colX[2] = { LVL_COL0_X, LVL_COL1_X };
     s32 r, c, y, idx, row;
     const char *nm;
 
+    lvl_fix_cursor();
     for (r = 0; r < LVL_VIS; r++) {
         row = sLvlScroll + r;
         y   = LVL_TOP - r * LVL_STEP;
@@ -3275,17 +3484,21 @@ static void render_levelsel(void) {
             if (idx >= N_SEL) continue;
             if (idx == LVL_CUSTOM_IDX)      nm = "CUSTOM";
             else if (idx == LVL_OTHER_IDX)  nm = "OTHER >";
-            else                            nm = sLevels[idx].name;
-            if (sLvlCol == c && sLvlRow == row) pgfx_str(colX[c], y, ">");
-            pgfx_str(colX[c] + PGFX_SP + 2, y, nm);
+            else {
+                nm = sLevels[idx].name;
+                /* the wide MARIO 64 font keeps the short name where the long one is too long */
+                if (gLevelFullNames && pgfx_strw(sLevelFull[idx]) <= 306 - (LVL_COL0_X + PGFX_SP + 7)) {
+                    nm = sLevelFull[idx];
+                }
+            }
+            if (sLvlCol == c && sLvlRow == row) {
+                menu_cursor(colX[c] - 4, (LVL_COLS == 1) ? PANEL_W : 148, y);
+            }
+            pgfx_str(colX[c] + PGFX_SP + 7, y, nm);
         }
     }
 
-    /* scroll indicators on the right margin */
-    if (sLvlScroll > 0)
-        pgfx_str(300, LVL_TOP - 5, "[");
-    if (sLvlScroll + LVL_VIS < LVL_ROWS_TOTAL)
-        pgfx_str(300, LVL_TOP - (LVL_VIS - 1) * LVL_STEP, "\\");
+    menu_scrollbar(sLvlScroll, LVL_VIS, LVL_ROWS_TOTAL, LVL_TOP, LVL_STEP);
 
     /* footer: on CUSTOM show the captured warp code, otherwise the controls */
     if (lvl_index() == LVL_CUSTOM_IDX) {
@@ -3298,10 +3511,16 @@ static void render_levelsel(void) {
             if (sCustArg) { buf[i++] = ' '; buf[i++] = 'G'; lvl_append_uint(buf, &i, sCustArg); }
             buf[i++] = ' '; buf[i++] = 'A'; buf[i++] = '='; buf[i++] = 'G'; buf[i++] = 'O';
             buf[i] = 0;
-            pgfx_str(MX_LEFT, 8, buf);
+            menu_footer(buf);
         } else {
-            pgfx_str(MX_LEFT, 8, "HOLD Z TO COPY");
+            menu_footer("HOLD Z TO COPY THIS PLACE");
         }
+    } else {
+#if PRACTICE_ENABLE_GHOSTS
+        menu_footer(gGhostsEnabled ? "A: GO  B: CLOSE  R: GHOSTS" : "A: GO  B: CLOSE  R: MENU");
+#else
+        menu_footer("A: GO  B: CLOSE  R: MENU");
+#endif
     }
 }
 
@@ -3327,35 +3546,41 @@ void practice_menu_render(void) {
     }
 #endif
 
-    /* Dim the game behind the menu (same translucent overlay the pause screen
-       uses) so the yellow text is always readable and never washed out by a
-       bright background (e.g. white-on-white). Drawn before the COPY-mode font. */
-    create_dl_ortho_matrix();   /* menu-only (shade_screen = triangles) */
-    shade_screen();
-
     pgfx_begin();
+    pgfx_box(0, 0, 320, 240, 8, 12, 24, 200);   /* dims the whole picture */
 
-    /* Title */
-    gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
-    pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("ASCENSION DX")) / 2, MY_TOP, "ASCENSION DX");
-    gPgfxForceWhite = 0;
+    if (sPage == PAGE_CATEGORIES) {
+        gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
+        /* the tall MARIO 64 letters leave room for one line: the hint */
+        if (gPgfxStyle != PGFX_STYLE_SM64) {
+            static const char *const sTitle[] = {
+                "ASCENSION DX", "MODE: STAR PRACTICE", "MODE: STAGE RTA", "MODE: CUSTOM"
+            };
+            const char *t = sTitle[gPresetOn & 3];
+            pgfx_str((PRACTICE_SCREEN_W - pgfx_strw(t)) / 2, MY_TOP, t);
+        }
+        gPgfxForceWhite = 0;
+        gPgfxDim = 1;
+        pgfx_str((PRACTICE_SCREEN_W - pgfx_strw("R: LEVEL SELECT")) / 2, MY_TOP - ((gPgfxStyle == PGFX_STYLE_SM64) ? 8 : 14), "R: LEVEL SELECT");
+        gPgfxDim = 0;
+    }
 
-    /* Page header — centered, with a single small underline beneath it */
-    if (sPage == PAGE_CATEGORIES)            headStr = "MAIN MENU";
+    /* Page header, centered, with a line beneath it */
+    if (sPage == PAGE_CATEGORIES)            headStr = NULL;
     else if (sPage == PAGE_SUBMENU)          headStr = sCatNames[sActiveCategory];
     else if (sPage == PAGE_MARIO)            headStr = "MARIO";
     else if (sPage == PAGE_EMBLEM)           headStr = "CAP LETTER";
     else if (sPage == PAGE_MUSIC)            headStr = "MUSIC";
     else if (sPage == PAGE_MENUCFG)          headStr = "MENU";
     else if (sPage == PAGE_VALUES_CUSTOM)    headStr = "CUSTOM SLOT";
-    else if (sPage == PAGE_DEFINE)           headStr = "DEFINE";
+    else if (sPage == PAGE_VALUES)           headStr = "MARIO VALUES";
+    else if (sPage == PAGE_PRESETS)          headStr = "MODES";
     else if (sPage == PAGE_INPUT)            headStr = "INPUTS";
-    else if (sPage == PAGE_HUD_OTHER)        headStr = "OTHER";
+    else if (sPage == PAGE_HUD_OTHER)        headStr = "GAME HUD";
     else if (sPage == PAGE_HUD_COLOR)        headStr = "FONT";
-    else if (sPage == PAGE_CUST_HUD)         headStr = "HUD";
+    else if (sPage == PAGE_CUST_HUD)         headStr = "STYLE";
     else if (sPage == PAGE_ID_COLOR)         headStr = "INPUT DISPLAY";
     else if (sPage == PAGE_MUTE_SOUNDS)      headStr = "MUTE SOUNDS";
-    else if (sPage == PAGE_MISC)             headStr = "COLORS";
     else if (sPage == PAGE_PETS)             headStr = "PETS AND ITEMS";
     else if (sPage == PAGE_STARCOL)          headStr = "STAR COLORS";
     else if (sPage == PAGE_COINS)            headStr = "COIN COLORS";
@@ -3369,13 +3594,12 @@ void practice_menu_render(void) {
 #endif
     else if (sPage == PAGE_LEVELSEL_OTH)     headStr = "OTHER WARPS";
     else                                     headStr = "LEVEL SELECT";
-    {
+    if (headStr != NULL) {
         s32 hw = pgfx_strw(headStr) - (PGFX_SP - PGFX_CW);  /* ink width */
-        s32 hx = (PRACTICE_SCREEN_W - hw) / 2;
-        if (sPage == PAGE_CATEGORIES) hx -= 1;  /* align MAIN MENU with EVOLUTION */
-        pgfx_str(hx, MY_HEAD, headStr);
-        pgfx_underline(hx, MY_HEAD, hw);
+        pgfx_str((PRACTICE_SCREEN_W - hw) / 2, MY_TOP - 8, headStr);
     }
+    pgfx_box(MX_LEFT, 49, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 110);
+    if (gPgfxStyle != PGFX_STYLE_SM64) pgfx_box(MX_LEFT, 213, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
 
     /* Content */
     if (sPage == PAGE_CATEGORIES) render_categories();

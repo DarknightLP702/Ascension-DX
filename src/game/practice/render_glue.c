@@ -361,11 +361,12 @@ Gfx *practice_geo_wdw_set_initial_water_level(s32 callContext, UNUSED struct Gra
         }
 #if PRACTICE_ENABLE_MENU
         /* STAGE > WDW: force the entry water level regardless of jump-in height. */
-        if (gStageWdw == STAGE_WDW_LOW) {
+        i = (gStageWdw != STAGE_WDW_OFF) ? gStageWdw : gWdwChord;
+        if (i == STAGE_WDW_LOW) {
             wdwWaterHeight = 31;
-        } else if (gStageWdw == STAGE_WDW_MID) {
+        } else if (i == STAGE_WDW_MID) {
             wdwWaterHeight = 1024;
-        } else if (gStageWdw == STAGE_WDW_HIGH) {
+        } else if (i == STAGE_WDW_HIGH) {
             wdwWaterHeight = 2816;
         }
 #endif

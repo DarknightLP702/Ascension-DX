@@ -57,30 +57,32 @@ struct PetDef {
 
 /* where the cap sits: in the space of the joint found by `by`, placed, turned
    and scaled. Ukiki brings its own cap (anim state), so it has none here. */
-/* strapped to the back: {height, how far behind} from the model's root part */
-static const s16 sCapBack[PET_COUNT][2] = {   /* in PracticePet order */
-    {  60,  90 },   /* penguin */
-    { 110,  80 },   /* Ukiki */
-    {  80,  70 },   /* MIPS */
-    { 115,  80 },   /* Boo: upper back, above the tail */
-    {  90, 110 },   /* mole */
-    {   0,  60 },   /* bat */
-    { 110,  90 },   /* owl */
+/* strapped to the back: {height, how far behind, upright}. Upright = hung on the
+   whole model (y up, z forward); else on the body's first part, which follows
+   the animation but only for bodies whose axes are upright too. */
+static const s16 sCapBack[PET_COUNT][3] = {   /* in PracticePet order */
+    {  60,  52, 0 },   /* penguin: its belly slide turns the body */
+    { 110,  65, 0 },   /* Ukiki */
+    { 110,  60, 1 },   /* MIPS */
+    { 115,  80, 0 },   /* Boo: upper back, above the tail */
+    { 115,  52, 1 },   /* mole */
+    {  45,  45, 1 },   /* bat */
+    { 300,  30, 1 },   /* owl */
 };
 
-enum CapJoint { JOINT_NONE, JOINT_AT, JOINT_SCALE, JOINT_BILLBOARD_PARENT };
+enum CapJoint { JOINT_NONE, JOINT_AT, JOINT_SCALE };
 static const struct CapFit {
     u8 by;
     Vec3s joint;                  /* JOINT_AT: the animated part's translation */
     Vec3s pos, rot;               /* rot in degrees */
     f32 scale;
 } sCapFit[PET_COUNT] = {   /* in PracticePet order */
-    { JOINT_AT,               { 0, 111, -19 }, { 0, 100, 0 },  { 0, 0, 0 },     0.9f },   /* PET_PENGUIN */
+    { JOINT_AT,               { 0, 111, -19 }, { 0, 90, 0 },  { 0, 0, 0 },     0.9f },   /* PET_PENGUIN */
     { JOINT_NONE,             { 0, 0, 0 },     { 0, 0, 0 },   { 0, 0, 0 },     0.0f },   /* PET_UKIKI */
     { JOINT_AT,               { 64, 0, 0 },    { 120, 0, 0 }, { -90, -90, 0 }, 0.8f },   /* PET_MIPS */
     { JOINT_SCALE,            { 0, 0, 0 },     { 0, 100, 0 }, { 0, 0, 0 },     1.0f },   /* PET_BOO */
     { JOINT_AT,               { 116, 0, 0 },   { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_MOLE */
-    { JOINT_BILLBOARD_PARENT, { 0, 0, 0 },     { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_BAT */
+    { JOINT_SCALE,            { 0, 0, 0 },     { 0, 140, -5 }, { 0, 0, 0 },    0.8f },   /* PET_BAT */
     { JOINT_AT,               { 96, 0, 0 },    { 100, 0, 0 }, { -90, -90, 0 }, 1.0f },   /* PET_OWL */
 };
 
@@ -273,8 +275,6 @@ static void copy_tree(struct GraphNode *first) {
                 sHead = n;
             } else if (sFit->by == JOINT_SCALE && n->type == GRAPH_NODE_TYPE_SCALE) {
                 sHead = n;
-            } else if (sFit->by == JOINT_BILLBOARD_PARENT && n->type == GRAPH_NODE_TYPE_BILLBOARD) {
-                sHead = n->parent;
             }
         }
         if (n->type == GRAPH_NODE_TYPE_ANIMATED_PART || n->type == GRAPH_NODE_TYPE_DISPLAY_LIST
@@ -333,8 +333,8 @@ static void add_cap(struct PetSlot *slot, struct AllocOnlyPool *pool) {
     at[2] = -sCapBack[sPet][1];
     turn[0] = -90;                    /* top of the cap facing backwards */
     turn[1] = turn[2] = 0;
-    /* Boo has no animated parts */
-    slot->capBack = hang_cap(pool, sRoot != NULL ? sRoot : sScale, dl, at, turn, 0.9f);
+    slot->capBack = hang_cap(pool, sCapBack[sPet][2] || sRoot == NULL
+                             ? (sScale != NULL ? sScale : slot->node) : sRoot, dl, at, turn, 0.9f);
 }
 
 static struct Animation *copy_anim(const void *table, s32 index) {

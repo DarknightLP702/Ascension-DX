@@ -60,6 +60,14 @@ void sf_change_file(void);
 void savefile_mark_pending(void);
 void savefile_flush_pending(void);
 
+/* The practice modes fill the current file with 120 stars. _own_keep puts the real
+   file aside first, _own_back returns it. gSfOwn = file number (0 = nothing kept)
+   + the file; stored with the settings, so it survives a reboot. */
+#define SF_OWN_SIZE 57
+extern u8 gSfOwn[SF_OWN_SIZE];
+void savefile_own_keep(void);
+void savefile_own_back(void);
+
 /* Boot hook: ensure default files exist (slot D = 120-star, slot A = 0-star).
    Only creates a file if that slot is currently empty (non-destructive). */
 void savefile_init_defaults(void);
@@ -179,10 +187,9 @@ void stage_reapply(void);
 /* Menu onChange hook for any stage option. */
 void stage_on_change(void);
 
-/* Per-frame: mirror the LIVE engine state INTO the Stage-tab globals so the menu
-   always shows the actual current TTC clock speed / WDW water level, however it
-   was set (painting entry, diamond switch, in-level L+C chord, or the menu). */
-void stage_mirror_live(void);
+/* L+C chords (TTC clock, WDW water): only while the row is OFF, until the level is left */
+extern s32 gTtcChord, gWdwChord;
+void stage_chord_tick(void);
 
 /* Ghost world-config: snapshot / restore the STAGE settings (GHOST_STAGE_N bytes,
    fixed order) so a recorded ghost replays in the world it was made in. _set

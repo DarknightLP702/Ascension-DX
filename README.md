@@ -1,6 +1,6 @@
 ![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
-# Ascension DX v1.3.0
+# Ascension DX v1.4.0
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
 [Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
@@ -8,6 +8,7 @@ A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart
 It takes a few minutes to set up: see the [quick start](#quick-start).
 
 ## What it does
+- **Modes:** STAR PRACTICE, STAGE RTA or your own CUSTOM settings, one switch each.
 - **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios, attempt counter.
 - **Ghosts:** record, replay and race them, stored on SD (console) or on your PC (emulator).
 - **Pets:** seven creatures from the game follow you through every level.
@@ -28,7 +29,7 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 ## Pets
 ![Ukiki, MIPS, Boo and the bat following Mario](docs/images/pets.jpg)
 
-Pick one under CUSTOMIZE > PETS AND ITEMS > **FOLLOW PET**. They are for looks only and work in every level.
+Pick one under LOOKS > PETS AND ITEMS > **FOLLOW PET**. They are for looks only and work in every level.
 
 | Pet | On foot | Mario flies | Mario swims | Carried (PET ON MARIO) |
 |---|---|---|---|---|
@@ -53,7 +54,7 @@ Change pets and items without opening the menu:
 | Pet cap: off, head, back | B | Z + D-pad Up * |
 | Next / previous item | Z / R | D-pad Right / Left, in run mode only |
 
-\* In run mode, with savestates off, or with RESET > LOAD METHOD on 4x C.
+\* In run mode, with savestates off, or with PRACTICE > LOAD METHOD on 4x C. The hotkeys are off in STAGE RTA.
 
 In Project64 you can put controller 2 on the keyboard: Options > Configure Controller Plugin > Controller 2, tick
 "plugged in", then for example A = N, B = M, Z = J, R = K. Load the ROM again afterwards.
@@ -62,13 +63,31 @@ In Project64 you can put controller 2 on the keyboard: Options > Configure Contr
 Hold **Z** and press **Start** on the title screen. The menu, savestates, L-reset, ghosts and stage options stay off
 until you restart the game; pets and items still work. It is still a practice ROM, so not for leaderboard runs.
 
+## Menu and modes
+Open the menu with **D-pad Down**. Pick a row with D-pad up and down, change its value with left and right (or switch it
+with **A**), go back with **B**, close with **L**. **R** switches to the level select. A help line at the bottom says
+what the selected page or entry does.
+
+The pages are PRACTICE, TIMER, HUD, STAGE, SAVE FILE, GHOSTS, LOOKS and SETTINGS. Level names are short (MC, WC, VC,
+CLOUD, AQUA); **SETTINGS > MENU > FULL NAMES** writes them out.
+
+**SETTINGS > MODES** has ready-made setups:
+
+- **STAR PRACTICE:** timers, L-reset, savestates and a 120 star file.
+- **STAGE RTA:** follows the Stage RTA rules on speedrun.com (RTA timer and L to the star select, practice features off).
+  Ascension DX is not an approved leaderboard ROM; ask the moderators before you submit a run with it.
+- **CUSTOM:** your own setup, stored with **SAVE AS CUSTOM**.
+
+Switching a mode off brings your own settings and your own save file back.
+
 ## New in DX
-- **HOLD ITEM** (cap, 2 caps, star, 1UP, key or red coin in Mario's hand, looks only; CUSTOMIZE > PETS AND ITEMS) and **STAR JUMP**, the 120-star triple jump (CUSTOMIZE > MARIO)
+- **HOLD ITEM** (cap, 2 caps, star, 1UP, key or red coin in Mario's hand, looks only; LOOKS > PETS AND ITEMS) and **STAR JUMP**, the 120-star triple jump (PRACTICE)
 - **Run mode** (hold Z + Start on the title screen): practice features off, pets and items by hotkey
-- [**Pets**](#pets) in every level (CUSTOMIZE > PETS AND ITEMS): a follower that can wear Mario's cap, loaded from your own ROM
+- [**Pets**](#pets) in every level (LOOKS > PETS AND ITEMS): a follower that can wear Mario's cap, loaded from your own ROM
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
-- **PRESETS > CUSTOM** and your own Mario colours stay saved
+- **MODES > CUSTOM** and your own Mario colours stay saved
+- **TIMER > RTA TIMER**, **HUD > ATTEMPTS** (successes and attempts per star) and an **OUTLINE** that keeps HUD text readable on white
 - **C-Up / C-Down** change numbers by 10
 - Fixes for spawning off to the side after an L-reset, lost autosaves and the **SAVE GHOST?** prompt
 

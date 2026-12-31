@@ -40,6 +40,10 @@ void pgfx_begin(void);
 void pgfx_end(void);
 void pgfx_str(s32 x, s32 y, const char *s);
 void pgfx_underline(s32 x, s32 y, s32 w);   // solid line just below text row y
+void pgfx_box(s32 x, s32 y, s32 w, s32 h, u8 r, u8 g, u8 b, u8 a);   // y from the top
+void pgfx_star(s32 x, s32 y);               // the game's HUD star, y from the top
+extern u8 gPgfxDim;                         // 1 = greyed text
+extern s32 gPgfxOutline;                    // edge around gameplay HUD text
 extern u8 gPgfxLegacyText;         /* 1 = per-glyph text (menu) */
 extern s32 gHudColPreset;          /* HUD text color (MCOL_* preset) */
 extern s32 gHudColR, gHudColG, gHudColB;

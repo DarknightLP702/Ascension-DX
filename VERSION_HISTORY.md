@@ -2,6 +2,18 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.4.0
+
+- **New menu:** pages PRACTICE, TIMER, HUD, STAGE, SAVE FILE, GHOSTS, LOOKS, SETTINGS, a star as cursor, a help line, and the whole picture dimmed behind it
+- **Controls:** D-pad left / right change values, A switches, deleting and overwriting ask once more
+- **Modes** (SETTINGS > MODES): STAR PRACTICE, STAGE RTA and CUSTOM; switching off brings your settings and save file back
+- **HUD > STYLE > OUTLINE:** black edge around HUD text, so the timer stays readable on white
+- Level select: MC, WC, VC, CLOUD and AQUA; **FULL NAMES** writes level names out
+- **ATTEMPTS** moved to HUD, START COINS / REDS and STAR JUMP to PRACTICE, CUSTOMIZE is now LOOKS
+- Fixed: TTC CLOCK and WDW WATER stay as chosen
+- Fixed: the pet cap sits right on the penguin, MIPS, mole, bat and owl
+- Settings carry over from older versions
+
 ## v1.3.0
 
 - **TIMER > ATTEMPTS**: successes and attempts per star on the HUD, until power off

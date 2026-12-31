@@ -4,6 +4,7 @@
 #if PRACTICE_ROM
 
 #include "savefile_edit.h"
+#include "practice_settings.h"
 #include "../save_file.h"
 #include "../area.h"                       /* gCurrSaveFileNum, gCurrLevelNum */
 #include "../object_list_processor.h"      /* gTTCSpeedSetting */
@@ -376,10 +377,40 @@ s32 gSfApplied = 0;
    ONE EEPROM save_file_do_save for the current file. */
 static s32 sSavePending = 0;
 void savefile_mark_pending(void) { sSavePending = 1; }
+static s32 sOwnPending = 0;             /* file number _own_back wrote to */
 void savefile_flush_pending(void) {
+    if (sOwnPending != 0) {
+        if (sOwnPending != gCurrSaveFileNum || !sSavePending) persist(sOwnPending - 1);
+        sOwnPending = 0;
+    }
     if (!sSavePending) return;
     sSavePending = 0;
     persist(gCurrSaveFileNum - 1);
+}
+
+u8 gSfOwn[SF_OWN_SIZE];
+typedef char SfOwnFits[(sizeof(struct SaveFile) + 1 == SF_OWN_SIZE) ? 1 : -1];
+
+void savefile_own_keep(void) {
+    struct SaveFile *sf = file_at(gCurrSaveFileNum - 1);
+    if (sf == NULL || gSfOwn[0] != 0) return;
+    savefile_15hmc_restore();            /* a borrowed file is not the real one */
+    bcopy(sf, gSfOwn + 1, sizeof(*sf));
+    gSfOwn[0] = (u8) gCurrSaveFileNum;
+}
+
+void savefile_own_back(void) {
+    struct SaveFile *sf;
+    if (gSfOwn[0] == 0) return;
+    sf = file_at(gSfOwn[0] - 1);
+    if (sf != NULL) {
+        bcopy(gSfOwn + 1, sf, sizeof(*sf));
+        sOwnPending = gSfOwn[0];
+    }
+    gSfOwn[0]  = 0;
+    gSfFileSel = 0;
+    savefile_refresh_live_stars();
+    sf_rebase_star_dialog();
 }
 
 /* Persist the just-built file (DEFERRED to menu close) and refresh the live
@@ -522,9 +553,12 @@ static void stage_set_flags(void) {
 /* LIVE engine globals (not save flags). Forced right before the affected level's
    objects (re)spawn (called from stage_apply/reapply, which run on a menu change,
    every level load, and the L-reset before the area re-spawns). */
+s32 gTtcChord = STAGE_TTC_OFF;   /* L+C in the level, see stage_chord_tick */
+s32 gWdwChord = STAGE_WDW_OFF;
+
 static void stage_set_live(void) {
-    if (gStageTtc != STAGE_TTC_OFF && gCurrLevelNum == LEVEL_TTC) {
-        switch (gStageTtc) {
+    if (gCurrLevelNum == LEVEL_TTC) {
+        switch (gStageTtc != STAGE_TTC_OFF ? gStageTtc : gTtcChord) {
             case STAGE_TTC_FAST:   gTTCSpeedSetting = TTC_SPEED_FAST;    break;
             case STAGE_TTC_RANDOM: gTTCSpeedSetting = TTC_SPEED_RANDOM;  break;
             case STAGE_TTC_SLOW:   gTTCSpeedSetting = TTC_SPEED_SLOW;    break;
@@ -569,41 +603,13 @@ void stage_on_change(void) {
     stage_apply();
 }
 
-/* Mirror the LIVE engine state INTO the Stage-tab globals so the "TTC CLOCK" /
-   "WDW WATER" rows always reflect the actual current value, however it was set
-   (painting entry, WDW diamond switch, the in-level L+C chord, or the menu). The
-   menu path sets the stage global AND the live engine value together, so writing
-   the global from the live value here never fights a deliberate menu selection.
-   Called every frame from practice_main_update while a level is loaded. */
-void stage_mirror_live(void) {
-    if (gCurrLevelNum == LEVEL_TTC) {
-        switch (gTTCSpeedSetting) {
-            case TTC_SPEED_FAST:    gStageTtc = STAGE_TTC_FAST;   break;
-            case TTC_SPEED_RANDOM:  gStageTtc = STAGE_TTC_RANDOM; break;
-            case TTC_SPEED_SLOW:    gStageTtc = STAGE_TTC_SLOW;   break;
-            case TTC_SPEED_STOPPED: gStageTtc = STAGE_TTC_STOP;   break;
-        }
-    } else if (gCurrLevelNum == LEVEL_WDW
-               && gCurrentArea != NULL && gCurrentArea->index == 1) {
-        /* Skip while the water is interpolating (diamond switch) so the row
-           settles on the final target instead of flickering through MID. The
-           live height lives in region 0 (gEnvironmentRegions[6]). Heights:
-           Low=31, Mid=1024, High=2816 — split on the midpoints (528 / 1920).
-           Also wait for gWDWWaterLevelSet: the entry water is forced from gStageWdw
-           by the geo hook (render_glue) in the RENDER pass, AFTER this update-time
-           mirror. Right after an L+C reset reload, gEnvironmentRegions[6] still
-           holds the AREA DEFAULT, so mirroring here would clobber the chord's
-           gStageWdw back to the default before the hook applies it (= the C-button
-           water set "not working"). Gate on the hook having run this load. */
-        extern s8 gWDWWaterLevelSet;   /* render_glue: set once the geo hook applies */
-        if (gEnvironmentRegions != NULL && *gEnvironmentRegions > 0
-            && !gWDWWaterLevelChanging && gWDWWaterLevelSet) {
-            TerrainData y = gEnvironmentRegions[6];
-            if (y < 528)        gStageWdw = STAGE_WDW_LOW;
-            else if (y < 1920)  gStageWdw = STAGE_WDW_MID;
-            else                gStageWdw = STAGE_WDW_HIGH;
-        }
-    }
+/* The STAGE rows are the player's choice, nothing in the game writes to them. (They
+   used to copy the live clock and water, so entering the painting at another time
+   threw the choice away.) An L+C chord only counts while its row is OFF and until
+   the level is left. Called every frame. */
+void stage_chord_tick(void) {
+    if (gCurrLevelNum != LEVEL_TTC || gStageTtc != STAGE_TTC_OFF) gTtcChord = STAGE_TTC_OFF;
+    if (gCurrLevelNum != LEVEL_WDW || gStageWdw != STAGE_WDW_OFF) gWdwChord = STAGE_WDW_OFF;
 }
 
 /* ---------------------------------------------------------------------------
@@ -671,7 +677,7 @@ void ghost_stage_resolve_live(u8 *stage) {
     } else if (gCurrLevelNum == LEVEL_WDW
                && gCurrentArea != NULL && gCurrentArea->index == 1) {
         slot = stage_slot_of(&gStageWdw);
-        /* same thresholds as stage_mirror_live: Low<528<Mid<1920<High. Skip while
+        /* thresholds: Low<528<Mid<1920<High. Skip while
            the water is interpolating so we pin the settled height, not a mid value. */
         if (slot >= 0 && stage[slot] == STAGE_WDW_OFF
             && gEnvironmentRegions != NULL && *gEnvironmentRegions > 0
