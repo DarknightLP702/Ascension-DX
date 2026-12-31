@@ -627,12 +627,14 @@ static const struct {
     f32 scale;
     f32 hover;
     u8 beside;      /* flies next to Mario instead of following his path */
+    f32 shell;      /* size of its mini shell */
+    f32 seat;       /* how high it stands above the shell's own origin */
 } sFollowers[] = {
     { PET_PENGUIN, 1.0f,   0.0f, 0 },
-    { PET_UKIKI,   1.0f,   0.0f, 0 },
-    { PET_MIPS,    1.0f,   0.0f, 0 },
+    { PET_UKIKI,   1.0f,   0.0f, 0, 0.7f, 29.0f },
+    { PET_MIPS,    1.0f,   0.0f, 0, 0.7f, 29.0f },
     { PET_BOO,     0.45f, 70.0f, 0 },
-    { PET_MOLE,    1.5f,   0.0f, 0 },
+    { PET_MOLE,    1.5f,   0.0f, 0, 0.9f, 60.0f },
     { PET_BAT,     0.8f, 110.0f, 1 },
     { PET_OWL,     0.55f, 90.0f, 0 },
 };
@@ -642,10 +644,46 @@ static f32 sCrumb[FOLLOW_CRUMBS][3];
 static s32 sCrumbHead, sCrumbCount;
 static s32 sPlaced;     /* the follower has its start spot behind Mario */
 
+/* the small shell a walker rides while Mario is on one; exists only meanwhile */
+static struct Object *sMiniShell;
+
+static s32 marked_alive(struct Object *o) {
+    return o != NULL && o->activeFlags != ACTIVE_FLAG_DEACTIVATED
+           && o->behavior == segmented_to_virtual(bhvStaticObject)
+           && o->oHealth == FOLLOW_MARK;
+}
+
 static s32 follower_alive(void) {
-    return sFollowObj != NULL && sFollowObj->activeFlags != ACTIVE_FLAG_DEACTIVATED
-           && sFollowObj->behavior == segmented_to_virtual(bhvStaticObject)
-           && sFollowObj->oHealth == FOLLOW_MARK;
+    return marked_alive(sFollowObj);
+}
+
+static void mini_shell_remove(void) {
+    if (marked_alive(sMiniShell)) obj_mark_for_deletion(sMiniShell);
+    sMiniShell = NULL;
+}
+
+/* puts the shell under the follower; FALSE if there is no room for one */
+static s32 mini_shell_place(struct Object *mario, f32 *pos, s16 pitch, s16 yaw,
+                            f32 scale) {
+    struct Object *o;
+
+    if (!marked_alive(sMiniShell)) {
+        sMiniShell = NULL;
+        if (gFreeObjectList.next == NULL || gLoadedGraphNodes[MODEL_KOOPA_SHELL] == NULL) return FALSE;
+        sMiniShell = spawn_object(mario, MODEL_KOOPA_SHELL, bhvStaticObject);
+        if (sMiniShell == NULL) return FALSE;
+        sMiniShell->oHealth = FOLLOW_MARK;
+    }
+    o = sMiniShell;
+    o->header.gfx.areaIndex = mario->header.gfx.areaIndex;
+    o->header.gfx.activeAreaIndex = mario->header.gfx.activeAreaIndex;
+    o->oPosX = pos[0];
+    o->oPosY = pos[1];
+    o->oPosZ = pos[2];
+    vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
+    vec3s_set(o->header.gfx.angle, pitch, yaw, 0);
+    vec3f_set(o->header.gfx.scale, scale, scale, scale);
+    return TRUE;
 }
 
 /* A savestate or ghost start state holds a copy of the object pool, so it can
@@ -664,6 +702,7 @@ void practice_drop_followers(void) {
         }
     }
     sFollowObj = NULL;
+    sMiniShell = NULL;
     sBackRider = NULL;
     sCrumbCount = 0;
 }
@@ -680,6 +719,7 @@ static void practice_follower_update(void) {
     s32 move;
     s16 roll;
     s16 pitch;
+    s32 riding, onShell;
 
     sBackRider = NULL;
     if (i < 0 || i >= (s32) ARRAY_COUNT(sFollowers) || m == NULL || m->marioObj == NULL
@@ -687,10 +727,16 @@ static void practice_follower_update(void) {
         if (follower_alive()) {
             obj_mark_for_deletion(sFollowObj);
         }
+        mini_shell_remove();
         sFollowObj = NULL;
         sCrumbCount = 0;
         return;
     }
+
+    /* Mario on a shell, on land or in the water: the walkers get a small one of
+       their own, the penguin slides behind and flyers fly */
+    riding = (m->action & ACT_FLAG_RIDING_SHELL) || m->action == ACT_WATER_SHELL_SWIMMING;
+    onShell = riding && sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN;
 
     /* a new level or area, or a cleared object pool: the old path means nothing */
     {
@@ -761,6 +807,7 @@ static void practice_follower_update(void) {
         sFollowObj = spawn_object(m->marioObj, MODEL_NONE, bhvStaticObject);
         if (sFollowObj == NULL) return;
         sFollowObj->oHealth = FOLLOW_MARK;
+        if (sMiniShell == sFollowObj) sMiniShell = NULL;   /* its slot, after a cleared pool */
     }
     o = sFollowObj;
     /* only objects of the current area are drawn: go along with Mario */
@@ -787,7 +834,7 @@ static void practice_follower_update(void) {
     floorY = find_floor(pos[0], pos[1] + 60.0f, pos[2], &ground);
     /* Mario stands still: a walker left up in the air drops to the ground
        instead of hanging there */
-    if (!moving && !sFollowers[i].beside && sFollowers[i].hover == 0.0f
+    if (!moving && !riding && !sFollowers[i].beside && sFollowers[i].hover == 0.0f
         && !(m->action & (ACT_FLAG_AIR | ACT_FLAG_SWIMMING))) {
         if (ground != NULL && pos[1] > floorY) {
             pos[1] = o->oPosY - 25.0f > floorY ? o->oPosY - 25.0f : floorY;
@@ -797,7 +844,7 @@ static void practice_follower_update(void) {
                     ? UKIKI_ANIM_STATE_CAP_ON : 0;
     o->oOpacity = 255;
     o->header.gfx.sharedChild = practice_pet_node(sFollowers[i].pet);
-    move = moving ? PET_WALK : PET_STAND;
+    move = moving && !onShell ? PET_WALK : PET_STAND;
     {
         static s16 sSlide;      /* frames the penguin stays on its belly */
 
@@ -819,12 +866,12 @@ static void practice_follower_update(void) {
             }
         }
         /* Ukiki paddles all the time in the water, also on the spot */
-        if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING)) {
+        if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING) && !onShell) {
             move = PET_WALK;
         }
         practice_pet_animate(&o->header.gfx, sFollowers[i].pet, move);
     }
-    if (sFollowers[i].pet == PET_MOLE && moving) {   /* no walk cycle: it hops */
+    if (sFollowers[i].pet == PET_MOLE && moving && !onShell) {   /* no walk cycle: it hops */
         f32 hop = sins((u16)(gGlobalTimer * 0x1000));
         pos[1] += 35.0f * (hop < 0.0f ? -hop : hop);
     }
@@ -843,7 +890,7 @@ static void practice_follower_update(void) {
         f32 y = sFollowers[i].hover > 0.0f ? floorY + 40.0f : floorY;
 
         if (pos[1] <= y + 10.0f && ground->normal.y > 0.0f
-            && (sFollowers[i].pet == PET_MIPS || move == PET_SLIDE)) {
+            && (sFollowers[i].pet == PET_MIPS || move == PET_SLIDE || onShell)) {
             /* how far the ground rises per unit in walking direction */
             f32 rise = -(ground->normal.x * sins(o->oFaceAngleYaw)
                          + ground->normal.z * coss(o->oFaceAngleYaw)) / ground->normal.y;
@@ -855,13 +902,13 @@ static void practice_follower_update(void) {
         if (pos[1] < y) pos[1] = y;
     }
     o->oPosY = pos[1];
-    /* a swimming or flying penguin points where Mario points */
-    if (sFollowers[i].pet == PET_PENGUIN
+    /* a swimming or flying penguin and a shell under water point where Mario points */
+    if ((sFollowers[i].pet == PET_PENGUIN || onShell)
         && (m->action & ACT_FLAG_SWIMMING_OR_FLYING)) {
         pitch = m->marioObj->header.gfx.angle[0];
     }
     /* Ukiki has no swim animation: it runs while lying flat in the water */
-    if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING)) {
+    if (sFollowers[i].pet == PET_UKIKI && (m->action & ACT_FLAG_SWIMMING) && !onShell) {
         pitch = m->marioObj->header.gfx.angle[0] + 0x3000;
         pos[1] += 30.0f + 6.0f * sins((u16)(gGlobalTimer * 0x0C00));
     }
@@ -877,6 +924,7 @@ static void practice_follower_update(void) {
             sFlipSide = (m->action == ACT_SIDE_FLIP);
         }
         sLastAction = m->action;
+        if (onShell) sFlip = 0;
         if (sFlip > 0) {
             s32 done = 20 - --sFlip;                /* 1..20 */
             s16 turn = (s16) (done * 0x10000 / 20);
@@ -887,6 +935,18 @@ static void practice_follower_update(void) {
             else pitch = -turn;
         }
     }
+    if (!onShell) {
+        mini_shell_remove();
+    } else if (mini_shell_place(m->marioObj, pos, pitch, o->oFaceAngleYaw,
+                                sFollowers[i].shell)) {
+        /* stand on top of it, also when it tilts; the shell has the shadow */
+        f32 up = sFollowers[i].seat;
+
+        pos[0] += up * sins(pitch) * sins(o->oFaceAngleYaw);
+        pos[1] += up * coss(pitch);
+        pos[2] += up * sins(pitch) * coss(o->oFaceAngleYaw);
+        o->header.gfx.sharedChild = practice_skip_shadow(o->header.gfx.sharedChild);
+    }
     vec3f_set(o->header.gfx.pos, pos[0], pos[1], pos[2]);
     vec3s_set(o->header.gfx.angle, pitch, o->oFaceAngleYaw, roll);
     vec3f_set(o->header.gfx.scale, sFollowers[i].scale, sFollowers[i].scale,
@@ -896,7 +956,7 @@ static void practice_follower_update(void) {
        penguin keeps trailing behind on its belly, flyers keep flying, and
        Ukiki swims along in the water. */
     o->header.gfx.node.flags |= GRAPH_RENDER_ACTIVE;
-    if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN
+    if (sFollowers[i].hover == 0.0f && sFollowers[i].pet != PET_PENGUIN && !onShell
         && (m->action == ACT_FLYING || m->action == ACT_FLYING_TRIPLE_JUMP
             || ((m->action & ACT_FLAG_SWIMMING)
                 && sFollowers[i].pet != PET_UKIKI))) {   /* it swims along */

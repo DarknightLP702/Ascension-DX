@@ -2,6 +2,10 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.2.5
+
+- While Mario rides a shell, on land or under water, Ukiki, MIPS and the mole follow on a mini shell of their own
+
 ## v1.2.4
 
 - Fixed: the following penguin now slides on its belly while Mario rides a shell
