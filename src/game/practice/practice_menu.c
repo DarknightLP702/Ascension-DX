@@ -3547,7 +3547,7 @@ void practice_menu_render(void) {
 #endif
 
     pgfx_begin();
-    pgfx_box(PANEL_X, 14, PANEL_W, 212, 8, 12, 24, 200);
+    pgfx_box(0, 0, 320, 240, 8, 12, 24, 200);   /* dims the whole picture */
 
     if (sPage == PAGE_CATEGORIES) {
         gPgfxForceWhite = 1;   /* Brand bleibt immer weiss */
