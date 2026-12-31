@@ -1058,13 +1058,13 @@ static const LvlEntry sLevels[] = {
     /* Bonus stages (vor den Bowser-Stages) */
     { "PSS",    LEVEL_PSS,              1, WARP_NODE_0A },
     { "COTMC",  LEVEL_COTMC,            1, WARP_NODE_0A },
-    { "VCUTM",  LEVEL_VCUTM,            1, WARP_NODE_0A },
+    { "VC",     LEVEL_VCUTM,            1, WARP_NODE_0A },
     { "SA",     LEVEL_SA,               1, WARP_NODE_0A },
     { "TOTWC",  LEVEL_TOTWC,            1, WARP_NODE_0A },
-    { "WMOTR",  LEVEL_WMOTR,            1, WARP_NODE_0A },
+    { "CLOUD",  LEVEL_WMOTR,            1, WARP_NODE_0A },
     /* Bowser courses + fight arenas — interleaved so the row-major 2-column grid
        reads LEFT = the stage, RIGHT = its Bowser fight (user spec):
-         TOTWC | WMOTR (above, the two flying bonus stages)
+         TOTWC | CLOUD (above, the two flying bonus stages)
          BITDW | BOWSER 1
          BITFS | BOWSER 2
          BITS | BOWSER 3 */
@@ -3001,6 +3001,13 @@ static void gb_render_scope(void) {
         pgfx_str(MX_LEFT, MY_HEAD - 16, "C-DN: MY GHOSTS");
 }
 
+/* the level select's names; ghost_level_abbr also names the folders, so it stays */
+static const char *gb_level_label(s16 level) {
+    if (level == LEVEL_VCUTM) return "VC";
+    if (level == LEVEL_WMOTR) return "CLOUD";
+    return ghost_level_abbr(level);
+}
+
 static void render_ghost_browse(void) {
     s32 i, y;
     char buf[16];
@@ -3049,7 +3056,7 @@ static void render_ghost_browse(void) {
                 idx = row * 2 + c;
                 if (idx >= sGBviewN) continue;
                 if (idx == sGBcur) menu_cursor(x - 4, 148, y);
-                pgfx_str(x + PGFX_SP + 7, y, ghost_level_abbr((s16) sGBview[idx]));
+                pgfx_str(x + PGFX_SP + 7, y, gb_level_label((s16) sGBview[idx]));
             }
         }
         if (sGBscr > 0)              pgfx_str(300, LVL_TOP - 5, "[");
