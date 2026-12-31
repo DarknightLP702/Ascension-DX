@@ -1010,6 +1010,13 @@ static const HelpDef sHelp[] = {
 #endif
     { &gStageTxt, 0, "TEXT BOXES IN LEVELS" },
     { &gStageStarTxt, 0, "STAR COUNT MESSAGES" },
+    { &gSfSel0, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel1, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel16, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel70, 0, "THE FILE AT THAT POINT" },
+    { &gSfSel120, 0, "THE FILE AT THAT POINT" },
+    { &gPracPreset, 0, "TIMER, STATES, 120 STARS" },
+    { &gStageRtaPreset, 0, "RTA TIMER, STAR SELECT RESET" },
     { &gSfFileSel, 0, "ALL 120 STARS IN THIS FILE" },
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
@@ -3467,7 +3474,7 @@ void practice_menu_render(void) {
         pgfx_str((PRACTICE_SCREEN_W - hw) / 2, MY_TOP - 8, headStr);
     }
     pgfx_box(MX_LEFT, 49, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 110);
-    pgfx_box(MX_LEFT, 215, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
+    pgfx_box(MX_LEFT, 217, MX_RIGHT - MX_LEFT, 1, 255, 255, 255, 60);
 
     /* Content */
     if (sPage == PAGE_CATEGORIES) render_categories();
