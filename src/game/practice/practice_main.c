@@ -548,6 +548,8 @@ void practice_main_update(void) {
 #endif
         if ((cd & R_TRIG) && gLrAction == 5) {
             practice_menu_random_level();
+            /* run it now: a request left for the next frame gets dropped */
+            process_pending_warp();
         } else if ((cd & R_TRIG) && gLrAction != 0) {
             s32 mode = gResetMode;
 
