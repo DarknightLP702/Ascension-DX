@@ -160,7 +160,7 @@ static s32 menu_rows_vis(void) {
 #define PAGE_PETS         28   /* CUSTOMIZE > PETS AND ITEMS */
 #define PAGE_VALUES       29   /* HUD > MARIO VALUES */
 #define PAGE_PRESETS      30   /* SETTINGS > PRESETS */
-#define PAGE_CHALLENGE    31   /* PRACTICE > CHALLENGE */
+#define PAGE_CHALLENGE    31   /* the run-start picker; also a main menu tab */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -658,8 +658,7 @@ static const SubItem sPracticeItems[] = {
     { "  COUNT",       STYPE_INT,    &gDefCoinCount, 0,255, 0, NULL, NULL, &gDefCoinOn, 1 },
     { "START REDS",    STYPE_TOGGLE, &gDefRedOn,     0,0,   0, NULL, NULL, NULL,        0 },
     { "  COUNT",       STYPE_INT,    &gDefRedCount,  1,7,   0, NULL, NULL, &gDefRedOn,  1 },
-    { "STAR JUMP",     STYPE_TOGGLE, &gPracticeStarJump, 0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
-    { "CHALLENGE",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_CHALLENGE, 0 }
+    { "STAR JUMP",     STYPE_TOGGLE, &gPracticeStarJump, 0,0, 0, NULL, NULL, NULL, 0, star_jump_changed }
 };
 #define N_PRACTICE_ITEMS (s32)(sizeof(sPracticeItems)/sizeof(sPracticeItems[0]))
 
@@ -1034,11 +1033,13 @@ static const SubItem sMuteSoundItems[] = {
    --------------------------------------------------------------------------- */
 #define N_CATS (s32)(sizeof(sCats)/sizeof(sCats[0]))   /* fix: WAR hartkodiert 9 -> OOB-Freeze nach Tab-Entfernung */
 static const char *const sCatNames[] = {
-    "PRACTICE", "TIMER", "HUD", "STAGE", "SAVE FILE", "GHOSTS", "LOOKS", "SETTINGS"
+    "PRACTICE", "TIMER", "HUD", "STAGE", "SAVE FILE", "CHALLENGE", "GHOSTS",
+    "LOOKS", "SETTINGS"
 };
 static const char *const sCatHelp[] = {
     "RESETS, STATES, START COINS", "TIMER AND SPLITS", "WHAT THE SCREEN SHOWS",
-    "HOW THE LEVELS ARE SET UP", "STARS AND KEYS OF THE FILE", "RECORD AND RACE YOURSELF",
+    "HOW THE LEVELS ARE SET UP", "STARS AND KEYS OF THE FILE", "LOCK MOVES FOR CHALLENGES",
+    "RECORD AND RACE YOURSELF",
     "COLORS, PETS, ITEMS", "MODES, MUSIC, MENU"
 };
 #define CAT_STAGE 3
@@ -1055,6 +1056,7 @@ static const CatDef sCats[] = {
     { sHudItems,      N_HUD_ITEMS      },
     { sStageItems,    N_STAGE_ITEMS    },   /* CAT_STAGE */
     { sSavefileItems, N_SAVEFILE_ITEMS },   /* CAT_SAVE */
+    { sChallengeItems, N_CHALLENGE_ITEMS },
     { sGhostItems,    N_GHOST_ITEMS    },
     { sLooksItems,    N_LOOKS_ITEMS    },
     { sSettingsItems, N_SETTINGS_ITEMS }
@@ -1114,7 +1116,6 @@ static const HelpDef sHelp[] = {
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
     { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" },
-    { NULL, PAGE_CHALLENGE, "LOCK MOVES FOR CHALLENGES" },
     { &gLrAction, 0, "HOLD R, THEN PRESS L" },
     { &gStageCap, 0, "CAP AT THE START OF A TRY" },
     { &gStageSwim, 0, "SWIM STRENGTH AT THE START" },
@@ -1741,7 +1742,7 @@ void practice_menu_capture_defaults(void) {
     sDefCaptured = 1;
     for (c = 0; c < N_CATS; c++) capture_list(sCats[c].items, sCats[c].count);
     for (c = 0; c <= PAGE_CHALLENGE; c++) {
-        if (!page_resets(c)) continue;
+        if (!page_resets(c) || c == PAGE_CHALLENGE) continue;   /* a tab too */
         page_list(c, &it, &n);
         capture_list(it, n);
     }
@@ -2013,6 +2014,7 @@ static void update_categories(void) {
     /* keep cursor inside the visible window */
     if (sCatCursor < sCatScroll) sCatScroll = sCatCursor;
     if (sCatCursor >= sCatScroll + ROWS_VIS) sCatScroll = sCatCursor - ROWS_VIS + 1;
+    if (gPgfxStyle != PGFX_STYLE_SM64) sCatScroll = 0;
 
     if (p & (A_BUTTON | R_JPAD)) {
         sNavActive      = 0;
@@ -3413,13 +3415,16 @@ static s32 item_y(s32 idx_in_view) {
    --------------------------------------------------------------------------- */
 static void render_categories(void) {
     s32 i, y;
-    for (i = sCatScroll; i < N_CATS && (i - sCatScroll) < ROWS_VIS; i++) {
-        y = item_y(i - sCatScroll);
+    /* the big font scrolls; the others fit every tab with a tighter pitch */
+    s32 big = gPgfxStyle == PGFX_STYLE_SM64;
+    s32 rows = big ? ROWS_VIS : N_CATS;
+    for (i = sCatScroll; i < N_CATS && (i - sCatScroll) < rows; i++) {
+        y = big ? item_y(i - sCatScroll) : MY_ITEMS + 12 - i * 16;
         if (y < 20) break;
         if (i == sCatCursor) menu_cursor(PANEL_X, PANEL_W, y);
         pgfx_str(ROW_X, y, sCatNames[i]);
     }
-    menu_scrollbar(sCatScroll, ROWS_VIS, N_CATS, MY_ITEMS, MY_STEP);
+    if (big) menu_scrollbar(sCatScroll, ROWS_VIS, N_CATS, MY_ITEMS, MY_STEP);
     menu_footer(sCatHelp[sCatCursor]);
 }
 
