@@ -9,6 +9,8 @@ extern s32 gMenuPlayback;   /* CUSTOMIZE->MENU:  playback mute   (persisted) */
 extern s32 gLevelFullNames;   /* SETTINGS > MENU > FULL NAMES */
 void practice_menu_preset_config(s32 which);   /* MODE_STAR or MODE_RTA, no save file change */
 void practice_menu_mode_tick(void);        /* every frame */
+void practice_menu_challenge_open(void);   /* run mode: CHALLENGE only */
+void practice_menu_challenge_close(void);
 void practice_menu_capture_defaults(void);  /* once, before the stored settings load */
 void practice_menu_open(void);
 void practice_menu_close(void);

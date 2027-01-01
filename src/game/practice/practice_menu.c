@@ -3195,6 +3195,28 @@ static void render_ghost_browse(void) {
 /* ---------------------------------------------------------------------------
    Main update
    --------------------------------------------------------------------------- */
+/* Run mode: its start shows only the CHALLENGE page, on the file select */
+static s32 sRunPick = 0;
+
+void practice_menu_challenge_open(void) {
+    sRunPick = 1;
+    sNavDepth = 0;
+    sPage = PAGE_CHALLENGE;
+    sSubCursor = 0;
+    sSubScrollOff = 0;
+    sHoldDir = 0;
+    sHoldFrames = 0;
+    practice_menu_open();
+}
+
+void practice_menu_challenge_close(void) {
+    sRunPick = 0;
+    sPage = PAGE_CATEGORIES;
+    sSubCursor = 0;
+    sSubScrollOff = 0;
+    practice_menu_close();
+}
+
 void practice_menu_update(void) {
     u16 p;
     if (!sOpen_flag) return;
@@ -3473,7 +3495,7 @@ static void render_submenu(void) {
         menu_footer(sApplyMsg);
         sApplyMsgTimer--;
     } else if (sVisCount > 0) {
-        menu_footer(item_help(sVisList[sSubCursor]));
+        menu_footer(sRunPick ? "B: DONE, THEN PICK A FILE" : item_help(sVisList[sSubCursor]));
     }
 }
 

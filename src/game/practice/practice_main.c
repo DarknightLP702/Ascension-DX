@@ -129,6 +129,9 @@ extern s32 gMiscColorsHot;                  /* misc_colors.c */
    Until the game is reset there is no menu, savestate, L reset or stage cheat;
    only the looks can still be switched by hotkey. */
 static s32 sRunMode = 0;
+/* the locked moves of the run are chosen on the file select that follows:
+   1 = waiting for it, 2 = the CHALLENGE page is open */
+static s32 sRunPick = 0;
 static s32 sRunBanner = 0;   /* frames "RUN MODE" stays on screen */
 
 /* COUNT-register µs profiler — accumulates the practice CPU time per
@@ -720,9 +723,34 @@ void practice_global_update(void) {
         && (gPlayer1Controller->buttonDown & Z_TRIG)) {
         sRunMode = 1;
         sRunBanner = 150;
+        sRunPick = 1;
+    }
+    if (sRunPick == 1) {
+        extern const BehaviorScript bhvMenuButtonManager[];
+        extern s32 count_objects_with_behavior(const BehaviorScript *behavior);
+
+        if (gMarioObject != NULL) {
+            sRunPick = 0;
+        } else if (gCurrentArea != NULL
+                   && count_objects_with_behavior(bhvMenuButtonManager) > 0) {
+            practice_menu_challenge_open();
+            sRunPick = 2;
+        }
+    } else if (sRunPick == 2) {
+        if (gMarioObject != NULL || (pressed & (B_BUTTON | L_TRIG | START_BUTTON))) {
+            practice_menu_challenge_close();
+            sRunPick = 0;
+            challenge_swallow_input();
+        } else {
+            /* only this page, and a Z still held from Z + Start resets nothing */
+            gPlayer1Controller->buttonPressed &= ~(R_TRIG | Z_TRIG);
+            gPlayer1Controller->buttonDown &= ~Z_TRIG;
+        }
     }
     /* forced every frame: the stored settings may still be on their way in */
-    if (sRunMode) {
+    /* not while the moves are chosen: closing that page saves the settings, and
+       they must still be the player's own then */
+    if (sRunMode && !sRunPick) {
 #if PRACTICE_ENABLE_LEVEL_RESET
         gLResetEnabled = 0;
 #endif
@@ -802,6 +830,7 @@ void practice_global_update(void) {
 
     if (gPracticeMenuOpenHot) {
         practice_menu_update();
+        if (sRunPick == 2) challenge_swallow_input();   /* the file select waits */
     }
 #if PRACTICE_ENABLE_GHOSTS
     /* Post-run save flow (grace countdown + autosave / SAVE GHOST? prompt). Not

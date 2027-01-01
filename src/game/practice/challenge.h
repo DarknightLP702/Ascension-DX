@@ -10,5 +10,6 @@ enum { BAN_LJ, BAN_DJ, BAN_TJ, BAN_SIDEFLIP, BAN_BACKFLIP, BAN_WALLKICK, BAN_DIV
 extern s32 gBan[BAN_COUNT];
 s32 challenge_on(void);
 void challenge_render(void);
+void challenge_swallow_input(void);
 
 #endif
