@@ -546,7 +546,17 @@ void practice_main_update(void) {
             if (promptWasUp) ghost_on_level_reset();
         }
 #endif
-        practice_level_reset();
+        if ((cd & R_TRIG) && gLrAction == 5) {
+            practice_menu_random_level();
+        } else if ((cd & R_TRIG) && gLrAction != 0) {
+            s32 mode = gResetMode;
+
+            gResetMode = gLrAction - 1;
+            practice_level_reset();
+            gResetMode = mode;
+        } else {
+            practice_level_reset();
+        }
         { PROF_END_M(); return; }
     }
 #endif
@@ -770,6 +780,7 @@ void practice_global_update(void) {
         gStageTtc = gStageWdw = gStageMips = gStagePengu = 0;
         gStageCannon = gStageDddManta = gStageJrbMist = 0;
         gStageStarTxt = STAGE_STARTXT_NORMAL;
+        gStageCap = gStageRng = 0;
         gStageTxt = STAGE_TXT_OFF;
     }
 

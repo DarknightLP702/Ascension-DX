@@ -246,6 +246,7 @@ static const SubItem sMiscTimerItems[] = {
     { "  LEDGE GRAB",   STYPE_TOGGLE, &gMiscAct[MA_LEDGEGRAB],   0,0, 0, NULL, NULL, NULL, 1 },
     { "  GROUND POUND", STYPE_TOGGLE, &gMiscAct[MA_GROUNDPOUND], 0,0, 0, NULL, NULL, NULL, 1 },
     { "  KICK",         STYPE_TOGGLE, &gMiscAct[MA_KICK],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  SLIDE KICK",    STYPE_TOGGLE, &gMiscAct[MA_SLIDEKICK], 0,0, 0, NULL, NULL, NULL, 1 },
     { "  BREAKDANCE",   STYPE_TOGGLE, &gMiscAct[MA_BREAKDANCE],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  CLIP",         STYPE_TOGGLE, &gMiscAct[MA_CLIP],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  WATER ENTER",  STYPE_TOGGLE, &gMiscAct[MA_WATER],       0,0, 0, NULL, NULL, NULL, 1 },
@@ -257,6 +258,8 @@ static const SubItem sMiscTimerItems[] = {
     { "  DOOR",         STYPE_TOGGLE, &gMiscAct[MA_DOOR],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  ELEVATOR",     STYPE_TOGGLE, &gMiscAct[MA_ELEVATOR],    0,0, 0, NULL, NULL, NULL, 1 },
     { "  BOX",          STYPE_TOGGLE, &gMiscAct[MA_BOX],         0,0, 0, NULL, NULL, NULL, 1 },
+    { "  RIDE",          STYPE_TOGGLE, &gMiscAct[MA_RIDE], 0,0, 0, NULL, NULL, NULL, 1 },
+    { "  1UP",           STYPE_TOGGLE, &gMiscAct[MA_1UP], 0,0, 0, NULL, NULL, NULL, 1 },
     { "  CAP SWITCH",   STYPE_TOGGLE, &gMiscAct[MA_CAPSWITCH],   0,0, 0, NULL, NULL, NULL, 1 },
     { "  PURPLE SWITCH",STYPE_TOGGLE, &gMiscAct[MA_PURPLESWITCH],0,0, 0, NULL, NULL, NULL, 1 },
     { "  BCOIN SWITCH", STYPE_TOGGLE, &gMiscAct[MA_BCOINSW],     0,0, 0, NULL, NULL, NULL, 1 },
@@ -625,10 +628,20 @@ static const SubItem sChallengeItems[] = {
 };
 #define N_CHALLENGE_ITEMS (s32)(sizeof(sChallengeItems)/sizeof(sChallengeItems[0]))
 
+s32 gLrAction = 0;   /* L + R: 0 off, 1..4 = reset mode + 1, 5 = random level */
+static const char *const sLrLabels[] = {
+    "OFF", "QUICK", "LAST WARP", "STAR SELECT", "FULL RELOAD", "RANDOM LEVEL"
+};
+s32 gStageCap = 0;   /* cap Mario starts an attempt with */
+s32 gStageRng = 0;   /* every attempt starts from the same random seed */
+s32 gStageSeed = 0;
+static const char *const sStageCapLabels[] = { "OFF", "WING", "METAL", "VANISH" };
+
 static const SubItem sPracticeItems[] = {
 #if PRACTICE_ENABLE_LEVEL_RESET
     { "L RESET",       STYPE_TOGGLE, &gLResetEnabled, 0,0, 0, NULL, NULL, NULL, 0 },
     { "  MODE",        STYPE_CYCLE,  &gResetMode, 0,0, 4, sResetModeLabels, NULL, &gLResetEnabled, 1 },
+    { "  L + R",       STYPE_CYCLE,  &gLrAction,  0,0, 6, sLrLabels,        NULL, &gLResetEnabled, 1 },
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
     { "SAVESTATES",    STYPE_TOGGLE, &gSavestatesEnabled,   0,0, 0, NULL, NULL, NULL, 0 },
@@ -974,6 +987,9 @@ static const SubItem sStageItems[] = {
     { "ALL LEVELS", STYPE_HEADER },
     { "CANNONS", STYPE_CYCLE, &gStageCannon, 0,0, 3, sStageCannonLabels, NULL, NULL, 0, stage_on_change },
     { "CAP SWITCH",STYPE_CYCLE,&gStageSwitch, 0,0, 4, sStageSwitchLabels, NULL, NULL, 0, stage_on_change },
+    { "START CAP", STYPE_CYCLE, &gStageCap,  0,0, 4, sStageCapLabels,    NULL, NULL, 0, NULL },
+    { "FIXED RNG", STYPE_TOGGLE,&gStageRng,  0,0, 0, NULL,               NULL, NULL, 0, NULL },
+    { "  SEED",    STYPE_INT,   &gStageSeed, 0,255, 0, NULL,             NULL, &gStageRng, 1, NULL },
     { "CASTLE", STYPE_HEADER },
     { "MOAT",    STYPE_CYCLE, &gStageMoat,   0,0, 3, sStageMoatLabels,   NULL, NULL, 0, stage_on_change },
     { "TOAD",    STYPE_CYCLE, &gStageToad,   0,0, 3, sStageToadLabels,   NULL, NULL, 0, stage_on_change },
@@ -1089,7 +1105,11 @@ static const HelpDef sHelp[] = {
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
     { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" },
-    { NULL, PAGE_CHALLENGE, "LOCK MOVES FOR CHALLENGES" }
+    { NULL, PAGE_CHALLENGE, "LOCK MOVES FOR CHALLENGES" },
+    { &gLrAction, 0, "HOLD R, THEN PRESS L" },
+    { &gStageCap, 0, "CAP AT THE START OF A TRY" },
+    { &gStageRng, 0, "SAME LUCK ON EVERY TRY" },
+    { &gStageSeed, 0, "WHICH LUCK IT IS" }
 };
 #define N_HELP (s32)(sizeof(sHelp)/sizeof(sHelp[0]))
 
@@ -3215,6 +3235,19 @@ void practice_menu_challenge_close(void) {
     sSubCursor = 0;
     sSubScrollOff = 0;
     practice_menu_close();
+}
+
+/* L + R = RANDOM LEVEL: one of the 16 main course entries of the level select */
+void practice_menu_random_level(void) {
+    const LvlEntry *e = &sLevels[(u32) osGetCount() % 16];
+
+    if (gPracticeScenario == PRACTICE_SCENARIO_LAKITU_SKIP) {
+        savefile_lakitu_restore(); gNeverEnteredCastle = FALSE;
+        practice_lakitu_skip_teardown();
+    }
+    gPracticeScenario = PRACTICE_SCENARIO_NONE;
+    gPracticeEntryOther = 0;
+    practice_request_levelsel_warp(e->levelNum, e->area, e->node, e->arg);
 }
 
 void practice_menu_update(void) {

@@ -4,6 +4,7 @@
 #if PRACTICE_ROM
 
 #include "savefile_edit.h"
+#include "practice_menu.h"
 #include "practice_settings.h"
 #include "../save_file.h"
 #include "../area.h"                       /* gCurrSaveFileNum, gCurrLevelNum */
@@ -794,7 +795,27 @@ void stage_level_spawn_apply(void) {
     }
 }
 
+/* STAGE > START CAP and FIXED RNG: on a fresh attempt and on entering a level,
+   not on the way through a door or pipe inside it */
+static void stage_attempt_apply(void) {
+    static s16 sLevel = -1;
+    extern u16 gRandomSeed16;
+
+    if (!gDefineAttemptReset && gCurrLevelNum == sLevel) return;
+    sLevel = gCurrLevelNum;
+    if (gStageRng) gRandomSeed16 = (u16)(gStageSeed * 257);
+    if (gStageCap && gMarioState != NULL) {
+        u32 cap = gStageCap == 1 ? MARIO_WING_CAP
+                  : gStageCap == 2 ? MARIO_METAL_CAP : MARIO_VANISH_CAP;
+
+        gMarioState->flags &= ~MARIO_SPECIAL_CAPS;
+        gMarioState->flags |= cap | MARIO_CAP_ON_HEAD;
+        gMarioState->capTimer = gStageCap == 1 ? 1800 : 600;
+    }
+}
+
 void practice_define_apply(void) {
+    stage_attempt_apply();
     if (gMarioState != NULL) {
         if (gDefCoinOn) {
             s16 c = (s16) gDefCoinCount;

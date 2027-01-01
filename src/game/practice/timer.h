@@ -63,7 +63,10 @@
 #define MA_BOWSERGRAB  29
 #define MA_CAPSWITCH   30
 #define MA_PURPLESWITCH 31   /* the purple ! switch that spawns boxes (press frame) */
-#define MA_COUNT       32
+#define MA_SLIDEKICK   32
+#define MA_RIDE        33   /* mounting a shell or the owl */
+#define MA_1UP         34
+#define MA_COUNT       35
 
 /* --- Limits --------------------------------------------------------------- */
 #define TIMER_ACC_MAX       360000u   /* hard cap: ~400 min */

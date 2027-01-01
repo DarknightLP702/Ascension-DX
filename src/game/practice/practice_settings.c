@@ -227,7 +227,7 @@ static s32 *const sByteFields[] = {
 /* compile error once the block is full: header + style, fields, custom addresses,
    HUD slots, reserve tail; and the saved look has to fit the unused HUD slots */
 typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_SLOTS * 4
-                            + 14 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
+                            + 19 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
@@ -352,6 +352,15 @@ static void pset_pack(u8 *buf) {
         buf[n++] = (u8)(bans >> 8);
         buf[n++] = (u8) bans;
     }
+    {   /* DX 1.5: misc timers 32..34, START CAP, FIXED RNG, L + R */
+        u8 misc = 0;
+        for (i = 32; i < MA_COUNT; i++) misc |= (gMiscAct[i] != 0) << (i - 32);
+        buf[n++] = misc;
+        buf[n++] = (u8) gStageCap;
+        buf[n++] = (u8) gStageRng;
+        buf[n++] = (u8) gStageSeed;
+        buf[n++] = (u8) gLrAction;
+    }
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
     n = PSET_OLD_SIZE;
@@ -444,6 +453,16 @@ static void pset_unpack(const u8 *buf) {
         u16 bans = (buf[n] << 8) | buf[n + 1];
         n += 2;
         for (i = 0; i < BAN_COUNT; i++) gBan[i] = (bans >> i) & 1;
+    }
+    {
+        u8 misc = buf[n++];
+        for (i = 32; i < MA_COUNT; i++) gMiscAct[i] = (misc >> (i - 32)) & 1;
+        gStageCap = buf[n++];
+        if (gStageCap > 3) gStageCap = 0;
+        gStageRng = buf[n++] == 1;
+        gStageSeed = buf[n++];
+        gLrAction = buf[n++];
+        if (gLrAction > 5) gLrAction = 0;
     }
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
