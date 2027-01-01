@@ -3239,7 +3239,18 @@ void practice_menu_challenge_close(void) {
 
 /* L + R = RANDOM LEVEL: one of the 16 main course entries of the level select */
 void practice_menu_random_level(void) {
-    const LvlEntry *e = &sLevels[(u32) osGetCount() % 16];
+    static u8 sLast = 0xFF;
+    u32 v = osGetCount();
+    const LvlEntry *e;
+    s32 pick;
+
+    /* the low bits of the counter alone repeat on some emulators */
+    v ^= (v >> 5) ^ (v >> 11) ^ (v >> 17);
+    v += gGlobalTimer * 7;
+    pick = v % 16;
+    if (pick == sLast) pick = (pick + 1) % 16;
+    sLast = pick;
+    e = &sLevels[pick];
 
     if (gPracticeScenario == PRACTICE_SCENARIO_LAKITU_SKIP) {
         savefile_lakitu_restore(); gNeverEnteredCastle = FALSE;
