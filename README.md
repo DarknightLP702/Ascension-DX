@@ -1,6 +1,6 @@
 ![Ascension DX: a Super Mario 64 practice ROM](docs/images/banner.jpg)
 
-# Ascension DX v1.4.0
+# Ascension DX v1.5.0
 
 A Super Mario 64 practice ROM for Project64 and for console (N64 with SummerCart64). Ascension DX continues
 [Ascension](https://github.com/csx-ally/Ascension) by Louis. You get it as a patch for your own ROM.
@@ -10,6 +10,7 @@ It takes a few minutes to set up: see the [quick start](#quick-start).
 ## What it does
 - **Modes:** STAR PRACTICE, STAGE RTA or your own CUSTOM settings, one switch each.
 - **Practice:** instant L-reset (level, warp, star), savestates, RTA and section timers, stage scenarios, attempt counter.
+- **Challenge:** lock single moves, for example no long jump.
 - **Ghosts:** record, replay and race them, stored on SD (console) or on your PC (emulator).
 - **Pets:** seven creatures from the game follow you through every level.
 - **Customize:** HUD, fonts, Mario colours with their shadows, cap letter, presets that stay saved.
@@ -60,15 +61,22 @@ In Project64 you can put controller 2 on the keyboard: Options > Configure Contr
 "plugged in", then for example A = N, B = M, Z = J, R = K. Load the ROM again afterwards.
 
 ### Run mode
-Hold **Z** and press **Start** on the title screen. The menu, savestates, L-reset, ghosts and stage options stay off
-until you restart the game; pets and items still work. It is still a practice ROM, so not for leaderboard runs.
+Hold **Z** and press **Start** on the title screen. A list appears on the file select: keep your Mario skin or not
+(**MARIO SKIN**) and pick locked moves; close it with **B**, **L** or **Start**. The game then plays like the original,
+with intro, music and Lakitu. Only your challenge, pets, items and skin are on; the menu, savestates, L-reset, ghosts,
+timers and stage options stay off until you restart the game. It is still a practice ROM, so not for leaderboard runs.
+
+## Challenge
+The **CHALLENGE** page locks single moves: long jump, double jump, triple jump, side flip, backflip, wall kick, dive,
+ground pound and kick. A locked jump turns into a normal jump, the other moves do not start. Handy for a
+"70 star, no long jump" run, in run mode or while practising.
 
 ## Menu and modes
 Open the menu with **D-pad Down**. Pick a row with D-pad up and down, change its value with left and right (or switch it
 with **A**), go back with **B**, close with **L**. **R** switches to the level select. A help line at the bottom says
 what the selected page or entry does.
 
-The pages are PRACTICE, TIMER, HUD, STAGE, SAVE FILE, GHOSTS, LOOKS and SETTINGS. Level names are short (MC, WC, VC,
+The pages are PRACTICE, TIMER, HUD, STAGE, SAVE FILE, CHALLENGE, GHOSTS, LOOKS and SETTINGS. Level names are short (MC, WC, VC,
 CLOUD, AQUA); **SETTINGS > MENU > FULL NAMES** writes them out.
 
 **SETTINGS > MODES** has ready-made setups:
@@ -81,8 +89,12 @@ CLOUD, AQUA); **SETTINGS > MENU > FULL NAMES** writes them out.
 Switching a mode off brings your own settings and your own save file back.
 
 ## New in DX
+- [**Challenge**](#challenge): lock single moves
+- **L + R** (PRACTICE): a second reset of your choice, or a random level; **REVERSE DOOR** for the other side of a door
+- **STAGE > START CAP, SWIM POWER, FIXED RNG**, and **TIMER** values for slide kick, ride and 1UP
+- **SAVE FILE** route files (16, 70 and 120 star) matching Usamune
 - **HOLD ITEM** (cap, 2 caps, star, 1UP, key or red coin in Mario's hand, looks only; LOOKS > PETS AND ITEMS) and **STAR JUMP**, the 120-star triple jump (PRACTICE)
-- **Run mode** (hold Z + Start on the title screen): practice features off, pets and items by hotkey
+- [**Run mode**](#run-mode) (hold Z + Start on the title screen): the original game with your challenge, pets, items and skin
 - [**Pets**](#pets) in every level (LOOKS > PETS AND ITEMS): a follower that can wear Mario's cap, loaded from your own ROM
 - Ghost save mode **RECORD**: saves only a new best time and never asks
 - **All your ghosts** in the list, not just 64 (emulator, with Ghost Pager)
