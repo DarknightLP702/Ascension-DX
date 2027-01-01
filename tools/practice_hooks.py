@@ -78,6 +78,9 @@ HOOKS += replace("update_level",     0x27BDFFE0, 0xAFBF0014, "practice_update_le
 # relocated a HOT 2-10x/frame function into the far practice segment = ~12 lag
 # frames of pure I-cache cost for zero behaviour. Vanilla now stays cache-local.
 # HOOKS += replace("set_mario_action", 0x27BDFFD8, 0xAFBF001C, "practice_set_mario_action")
+# PRACTICE > CHALLENGE: only a small filter in front, the body stays vanilla
+HOOKS += [dict(sym="set_mario_action", off=0, expect=0x27BDFFD8, kind="j", target="practice_atramp_set_mario_action"),
+          dict(sym="set_mario_action", off=4, expect=0xAFBF001C, kind="word", word=NOP)]
 
 # --a: warp/boot path replacements (engine_glue.c) ---------------
 HOOKS += replace("init_level",             0x27BDFFD8, 0xAFBF001C, "practice_init_level")

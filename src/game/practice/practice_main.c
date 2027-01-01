@@ -1,4 +1,5 @@
 #include "config.h"
+#include "challenge.h"
 /* VANILLA-PURE translation-unit gate: under PRACTICE_ROM=0 this whole file
    compiles to nothing so no practice symbol can leak into the pure base. */
 #if PRACTICE_ROM
@@ -987,6 +988,7 @@ static void practice_render_elements(void) {
     FCELL(FC_VALUES, values_render(&br_y));   /* angle/fspeed/vspeed/lag/dust/custom stack + WK popup */
 #endif
     attempts_render();
+    challenge_render();
 #if PRACTICE_ENABLE_SPEED_DISPLAY
     speed_display_render(&br_y);
 #endif
@@ -1199,6 +1201,7 @@ static s32 practice_hud_idle(void) {
     if (gValLagOn    && gValLagBind    == VAL_BIND_SCREEN) return 0;
 #endif
     if (gAttemptsOn) return 0;
+    if (challenge_on()) return 0;
 #if PRACTICE_ENABLE_SAVESTATES
     if (gSavestatesHud > 0) return 0;
 #endif

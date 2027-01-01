@@ -60,6 +60,7 @@
 #include "input_display.h"
 #endif
 #include "savefile_edit.h"
+#include "challenge.h"
 #if PRACTICE_ENABLE_VALUES
 #include "values.h"
 #endif
@@ -159,6 +160,7 @@ static s32 menu_rows_vis(void) {
 #define PAGE_PETS         28   /* CUSTOMIZE > PETS AND ITEMS */
 #define PAGE_VALUES       29   /* HUD > MARIO VALUES */
 #define PAGE_PRESETS      30   /* SETTINGS > PRESETS */
+#define PAGE_CHALLENGE    31   /* PRACTICE > CHALLENGE */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -610,6 +612,19 @@ static const char *const sResetModeLabels[] = { "QUICK", "LAST WARP", "STAR SELE
 #if PRACTICE_ENABLE_SAVESTATES
 static const char *const sLoadMethodLabels[] = { "DPAD-UP", "4x C" };
 #endif
+static const SubItem sChallengeItems[] = {
+    { "NO LONG JUMP",    STYPE_TOGGLE, &gBan[BAN_LJ],       0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO DOUBLE JUMP",  STYPE_TOGGLE, &gBan[BAN_DJ],       0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO TRIPLE JUMP",  STYPE_TOGGLE, &gBan[BAN_TJ],       0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO SIDE FLIP",    STYPE_TOGGLE, &gBan[BAN_SIDEFLIP], 0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO BACKFLIP",     STYPE_TOGGLE, &gBan[BAN_BACKFLIP], 0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO WALL KICK",    STYPE_TOGGLE, &gBan[BAN_WALLKICK], 0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO DIVE",         STYPE_TOGGLE, &gBan[BAN_DIVE],     0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO GROUND POUND", STYPE_TOGGLE, &gBan[BAN_POUND],    0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO KICK",         STYPE_TOGGLE, &gBan[BAN_KICK],     0,0, 0, NULL, NULL, NULL, 0 }
+};
+#define N_CHALLENGE_ITEMS (s32)(sizeof(sChallengeItems)/sizeof(sChallengeItems[0]))
+
 static const SubItem sPracticeItems[] = {
 #if PRACTICE_ENABLE_LEVEL_RESET
     { "L RESET",       STYPE_TOGGLE, &gLResetEnabled, 0,0, 0, NULL, NULL, NULL, 0 },
@@ -623,7 +638,8 @@ static const SubItem sPracticeItems[] = {
     { "  COUNT",       STYPE_INT,    &gDefCoinCount, 0,255, 0, NULL, NULL, &gDefCoinOn, 1 },
     { "START REDS",    STYPE_TOGGLE, &gDefRedOn,     0,0,   0, NULL, NULL, NULL,        0 },
     { "  COUNT",       STYPE_INT,    &gDefRedCount,  1,7,   0, NULL, NULL, &gDefRedOn,  1 },
-    { "STAR JUMP",     STYPE_TOGGLE, &gPracticeStarJump, 0,0, 0, NULL, NULL, NULL, 0, star_jump_changed }
+    { "STAR JUMP",     STYPE_TOGGLE, &gPracticeStarJump, 0,0, 0, NULL, NULL, NULL, 0, star_jump_changed },
+    { "CHALLENGE",     STYPE_LABEL,  NULL, 0,0, 0, NULL, NULL, NULL, 0, NULL, PAGE_CHALLENGE, 0 }
 };
 #define N_PRACTICE_ITEMS (s32)(sizeof(sPracticeItems)/sizeof(sPracticeItems[0]))
 
@@ -1072,7 +1088,8 @@ static const HelpDef sHelp[] = {
     { &gLevelFullNames, 0, "WHOLE NAMES IN LEVEL SELECT" },
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
-    { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" }
+    { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" },
+    { NULL, PAGE_CHALLENGE, "LOCK MOVES FOR CHALLENGES" }
 };
 #define N_HELP (s32)(sizeof(sHelp)/sizeof(sHelp[0]))
 
@@ -1454,6 +1471,7 @@ static void page_list(s32 page, const SubItem **items, s32 *count) {
     if (page == PAGE_MUTE_SOUNDS) { *items = sMuteSoundItems; *count = N_MUTE_SOUND_ITEMS; return; }
 #endif
     if (page == PAGE_PRESETS) { *items = sPresetItems;  *count = N_PRESET_ITEMS;  return; }
+    if (page == PAGE_CHALLENGE) { *items = sChallengeItems; *count = N_CHALLENGE_ITEMS; return; }
 #if PRACTICE_ENABLE_VALUES
     if (page == PAGE_VALUES)  { *items = sValuesItems;  *count = N_VALUES_ITEMS;  return; }
 #endif
@@ -1680,7 +1698,7 @@ static void capture_list(const SubItem *it, s32 n) {
 /* pages without their own reset that Z resets like a category */
 static s32 page_resets(s32 page) {
     return page == PAGE_VALUES || page == PAGE_INPUT || page == PAGE_HUD_OTHER
-        || page == PAGE_MISC_TIMER;
+        || page == PAGE_MISC_TIMER || page == PAGE_CHALLENGE;
 }
 
 /* Called at boot BEFORE the stored settings are read: these are the values Z
@@ -1691,7 +1709,7 @@ void practice_menu_capture_defaults(void) {
     if (sDefCaptured) return;
     sDefCaptured = 1;
     for (c = 0; c < N_CATS; c++) capture_list(sCats[c].items, sCats[c].count);
-    for (c = 0; c <= PAGE_PRESETS; c++) {
+    for (c = 0; c <= PAGE_CHALLENGE; c++) {
         if (!page_resets(c)) continue;
         page_list(c, &it, &n);
         capture_list(it, n);
@@ -3575,6 +3593,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_VALUES_CUSTOM)    headStr = "CUSTOM SLOT";
     else if (sPage == PAGE_VALUES)           headStr = "MARIO VALUES";
     else if (sPage == PAGE_PRESETS)          headStr = "MODES";
+    else if (sPage == PAGE_CHALLENGE)        headStr = "CHALLENGE";
     else if (sPage == PAGE_INPUT)            headStr = "INPUTS";
     else if (sPage == PAGE_HUD_OTHER)        headStr = "GAME HUD";
     else if (sPage == PAGE_HUD_COLOR)        headStr = "FONT";
