@@ -74,15 +74,17 @@ u32 practice_challenge_filter(struct MarioState *m, u32 action) {
     return BAN_REJECT;
 }
 
-/* the file select reads the pad too (as "player 3", a copy of player 1) */
+/* the file select reads the pad too (as "player 3", a copy of player 1).
+   Player 1 keeps buttonDown: without it every held frame counts as a new press. */
 void challenge_swallow_input(void) {
     struct Controller *c = gPlayer1Controller;
     s32 i;
     for (i = 0; i < 2; i++, c = gPlayer3Controller) {
         c->rawStickX = c->rawStickY = 0;
         c->stickX = c->stickY = c->stickMag = 0.0f;
-        c->buttonPressed = c->buttonDown = 0;
+        c->buttonPressed = 0;
     }
+    gPlayer3Controller->buttonDown = 0;
 }
 
 /* what is locked, bottom middle, so a video of a run shows it */
