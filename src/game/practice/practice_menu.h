@@ -12,7 +12,7 @@ void practice_menu_mode_tick(void);        /* every frame */
 void practice_menu_challenge_open(void);   /* run mode: CHALLENGE only */
 void practice_menu_challenge_close(void);
 void practice_menu_random_level(void);
-extern s32 gLrAction, gStageCap, gStageRng, gStageSeed, gStageSwim, gDoorReverse;
+extern s32 gLrAction, gStageCap, gStageRng, gStageSeed, gStageSwim, gDoorReverse, gRunSkin;
 void practice_menu_capture_defaults(void);  /* once, before the stored settings load */
 void practice_menu_open(void);
 void practice_menu_close(void);

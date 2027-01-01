@@ -37,6 +37,7 @@ void settings_emu_tick(void);   /* EMU build: apply settings loaded via the plug
 extern s32 gPresetOn;                 /* 0 none, else MODE_* */
 s32  settings_preset_begin(s32 which);   /* 0 = ok */
 void settings_preset_end(void);
+void settings_run_vanilla(void);
 
 /* slots with full settings images (the menu offers one, CUSTOM); loading an empty
    slot restores the boot defaults */

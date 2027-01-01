@@ -399,7 +399,9 @@ void practice_main_update(void) {
            damaged power meter never carries into the new attempt.
        Act number is handled inside warp_level in level_update.c, which patches
        gCurrActNum between load_area and init_mario_after_warp. */
-    if ((gPracticeResetLivesPending || gCurrLevelNum != sHealLevel)
+    /* not in run mode: no refills, and the castle greets a new file as usual */
+    if (!sRunMode
+        && (gPracticeResetLivesPending || gCurrLevelNum != sHealLevel)
         && gMarioState && gMarioState->action != ACT_UNINITIALIZED) {
         s32 fillPower = 0;
 
@@ -767,6 +769,16 @@ void practice_global_update(void) {
     /* not while the moves are chosen: closing that page saves the settings, and
        they must still be the player's own then */
     if (sRunMode && !sRunPick) {
+        static s32 sRunApplied = 0;
+
+        if (!sRunApplied) {
+            sRunApplied = 1;
+            settings_run_vanilla();
+        }
+#if PRACTICE_ENABLE_TIMER
+        gTimerEnabled = 0;
+        gRtaTimerOn = 0;
+#endif
 #if PRACTICE_ENABLE_LEVEL_RESET
         gLResetEnabled = 0;
 #endif

@@ -627,6 +627,9 @@ static const SubItem sChallengeItems[] = {
     { "NO KICK",         STYPE_TOGGLE, &gBan[BAN_KICK],     0,0, 0, NULL, NULL, NULL, 0 }
 };
 #define N_CHALLENGE_ITEMS (s32)(sizeof(sChallengeItems)/sizeof(sChallengeItems[0]))
+/* what the run-start picker offers: the skin, then the moves */
+static SubItem sRunItems[1 + sizeof(sChallengeItems)/sizeof(sChallengeItems[0])];
+#define N_RUN_ITEMS (1 + N_CHALLENGE_ITEMS)
 
 s32 gLrAction = 0;   /* L + R: 0 off, 1..4 = reset mode + 1, 5 = random level */
 static const char *const sLrLabels[] = {
@@ -642,6 +645,7 @@ static const char *const sSwimLabels[] = {
     "230", "240", "250", "260", "270", "280"
 };
 s32 gDoorReverse = 0;   /* a reset to a door comes out of the other side */
+s32 gRunSkin = 1;       /* run mode keeps the Mario colors */
 
 static const SubItem sPracticeItems[] = {
 #if PRACTICE_ENABLE_LEVEL_RESET
@@ -1503,7 +1507,7 @@ static void page_list(s32 page, const SubItem **items, s32 *count) {
     if (page == PAGE_MUTE_SOUNDS) { *items = sMuteSoundItems; *count = N_MUTE_SOUND_ITEMS; return; }
 #endif
     if (page == PAGE_PRESETS) { *items = sPresetItems;  *count = N_PRESET_ITEMS;  return; }
-    if (page == PAGE_CHALLENGE) { *items = sChallengeItems; *count = N_CHALLENGE_ITEMS; return; }
+    if (page == PAGE_CHALLENGE) { *items = sRunItems; *count = N_RUN_ITEMS; return; }
 #if PRACTICE_ENABLE_VALUES
     if (page == PAGE_VALUES)  { *items = sValuesItems;  *count = N_VALUES_ITEMS;  return; }
 #endif
@@ -3232,6 +3236,12 @@ static void render_ghost_browse(void) {
 static s32 sRunPick = 0;
 
 void practice_menu_challenge_open(void) {
+    static const SubItem sSkinItem =
+        { "MARIO SKIN", STYPE_TOGGLE, &gRunSkin, 0,0, 0, NULL, NULL, NULL, 0 };
+    s32 i;
+
+    sRunItems[0] = sSkinItem;
+    for (i = 0; i < N_CHALLENGE_ITEMS; i++) sRunItems[i + 1] = sChallengeItems[i];
     sRunPick = 1;
     sNavDepth = 0;
     sPage = PAGE_CHALLENGE;
@@ -3675,7 +3685,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_VALUES_CUSTOM)    headStr = "CUSTOM SLOT";
     else if (sPage == PAGE_VALUES)           headStr = "MARIO VALUES";
     else if (sPage == PAGE_PRESETS)          headStr = "MODES";
-    else if (sPage == PAGE_CHALLENGE)        headStr = "CHALLENGE";
+    else if (sPage == PAGE_CHALLENGE)        headStr = "RUN MODE";
     else if (sPage == PAGE_INPUT)            headStr = "INPUTS";
     else if (sPage == PAGE_HUD_OTHER)        headStr = "GAME HUD";
     else if (sPage == PAGE_HUD_COLOR)        headStr = "FONT";

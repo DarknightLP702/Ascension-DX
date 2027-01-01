@@ -378,6 +378,7 @@ static void pset_pack(u8 *buf) {
         buf[PSET_TAIL_V15 + 6] = (u8) gLrAction;
         buf[PSET_TAIL_V15 + 7] = (u8) gStageSwim;
         buf[PSET_TAIL_V15 + 8] = (u8) gDoorReverse;
+        buf[PSET_TAIL_V15 + 9] = (u8) !gRunSkin;   /* 0 = keep, the default */
     }
     pset_seal(buf);
     (void) n;
@@ -495,6 +496,7 @@ static void pset_unpack(const u8 *buf) {
         gLrAction = big ? buf[PSET_TAIL_V15 + 6] : 0;
         gStageSwim = big && buf[PSET_TAIL_V15 + 7] < 14 ? buf[PSET_TAIL_V15 + 7] : 0;
         gDoorReverse = big && buf[PSET_TAIL_V15 + 8] == 1;
+        gRunSkin = !(big && buf[PSET_TAIL_V15 + 9] == 1);
         if (gLrAction > 5) gLrAction = 0;
     }
 }
@@ -535,8 +537,11 @@ static s32 pset_eep_read(s32 block, s32 tries) {
     return status;
 }
 
+static s32 sRunLock = 0;   /* run mode: nothing gets written */
+
 s32 settings_save(void) {
     s32 status, tries;
+    if (sRunLock) return 0;   /* run mode: what is stored stays the player's own */
     if (gEepromProbe != EEPROM_TYPE_16K) return 1;
 
     pset_pack(sPsetBuf);
@@ -574,7 +579,8 @@ static s32 *const sSharedVars[] = {
     &gMenuSound, &gMenuPlayback, &gLevelFullNames,
     /* a challenge goes on in every practice mode */
     &gBan[0], &gBan[1], &gBan[2], &gBan[3], &gBan[4], &gBan[5], &gBan[6], &gBan[7], &gBan[8],
-#define N_SHARED_RTA (3 + BAN_COUNT)
+    &gRunSkin,
+#define N_SHARED_RTA (4 + BAN_COUNT)
     &gAudioMode,
 #if PRACTICE_ENABLE_SOUND_MUTE
     &gMuteEnabled, &gMuteSleep,
@@ -639,6 +645,60 @@ static void settings_image(u8 *buf) {
     pset_seal(buf);
 }
 
+/* RUN MODE plays like the original game: every setting at the factory value,
+   only the challenge, pets, items and (if wanted) the Mario skin stay. Nothing is
+   written to the EEPROM from here on. */
+static void run_defaults(void) {
+    static s32 *const sPetVars[] = {
+        &gPracticeHoldItem, &gPracticeFollower, &gPracticeUkikiCap, &gPracticeKeepCap,
+        &gPetEmblemChar, &gRunSkin,
+        &gBan[0], &gBan[1], &gBan[2], &gBan[3], &gBan[4], &gBan[5], &gBan[6], &gBan[7], &gBan[8],
+    };
+    static s32 *const sSkinVars[] = {
+#if PRACTICE_ENABLE_MARIO_COLORS
+        &gMarioCapEnabled, &gMarioCapR, &gMarioCapG, &gMarioCapB,
+        &gMarioOvlEnabled, &gMarioOvlR, &gMarioOvlG, &gMarioOvlB,
+        &gMarioGlvEnabled, &gMarioGlvR, &gMarioGlvG, &gMarioGlvB,
+        &gMarioBotEnabled, &gMarioBotR, &gMarioBotG, &gMarioBotB,
+        &gMarioSknEnabled, &gMarioSknR, &gMarioSknG, &gMarioSknB,
+        &gMarioHarEnabled, &gMarioHarR, &gMarioHarG, &gMarioHarB,
+        &gMarioPreset, &gMarioShadow[0], &gMarioShadow[1], &gMarioShadow[2],
+        &gMarioShadow[3], &gMarioShadow[4], &gMarioShadow[5],
+#endif
+#if PRACTICE_ENABLE_CAP_EMBLEM
+        &gCapEmblemChar, &gCapEmblemPreset, &gCapEmblemR, &gCapEmblemG, &gCapEmblemB,
+        &gCapEmblemBasePreset, &gCapEmblemBaseR, &gCapEmblemBaseG, &gCapEmblemBaseB,
+        &gCapEmblemFlip,
+#endif
+    };
+#define N_PET_VARS  (s32)(sizeof(sPetVars) / sizeof(sPetVars[0]))
+#define N_SKIN_VARS (s32)(sizeof(sSkinVars) / sizeof(sSkinVars[0]))
+    s32 pets[N_PET_VARS];
+    s32 skin[N_SKIN_VARS];
+    s32 i;
+
+    for (i = 0; i < N_PET_VARS; i++) pets[i] = *sPetVars[i];
+    for (i = 0; i < N_SKIN_VARS; i++) skin[i] = *sSkinVars[i];
+    settings_apply_defaults();
+    for (i = 0; i < N_PET_VARS; i++) *sPetVars[i] = pets[i];
+    if (gRunSkin) {
+        for (i = 0; i < N_SKIN_VARS; i++) *sSkinVars[i] = skin[i];
+    }
+#if PRACTICE_ENABLE_MARIO_COLORS
+    gMarioColorsHot = 1;
+#endif
+#if PRACTICE_ENABLE_CAP_EMBLEM
+    gCapEmblemHot = 1;
+#endif
+}
+
+void settings_run_vanilla(void) {
+    settings_preset_end();   /* a practice mode was on: its own settings back first */
+    sRunLock = 1;
+    sCustomWait = 0;
+    run_defaults();
+}
+
 /* a stored block was read into sPsetBuf */
 static void settings_loaded(void) {
     s32 i, which;
@@ -650,6 +710,7 @@ static void settings_loaded(void) {
         practice_menu_preset_config(which);
     }
     sCustomWait = which == MODE_CUSTOM;
+    if (sRunLock) settings_run_vanilla();   /* the block came in late */
 }
 
 s32 settings_load(void) {
