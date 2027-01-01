@@ -91,6 +91,7 @@ extern s32 gMiscColorsHot;    /* misc_colors.c (hot mirror) */
 #define PSET_OLD_SIZE   384
 #define PSET_BIG_TAG    8             /* 512 / 64 */
 /* DX 1.4, single bytes in the tail; 0 = the default, as in older blocks */
+#define PSET_TAIL_V15    432          /* DX 1.5, 16 bytes; older saves: all 0 */
 #define PSET_TAIL_LRESET 448          /* 1 = L RESET off */
 #define PSET_TAIL_POS    449          /* POS XYZ */
 #define PSET_TAIL_PRESET 450          /* the mode that is on (gPresetOn) */
@@ -227,11 +228,11 @@ static s32 *const sByteFields[] = {
 /* compile error once the block is full: header + style, fields, custom addresses,
    HUD slots, reserve tail; and the saved look has to fit the unused HUD slots */
 typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_SLOTS * 4
-                            + 19 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
+                            + 12 + MARIO_GROUPS <= PSET_OLD_SIZE) ? 1 : -1];
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
-typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_LRESET
+typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_V15
                           && PSET_TAIL_FILE + SF_OWN_SIZE <= PSET_BUF_SIZE - 2) ? 1 : -1];
 #endif
 
@@ -346,21 +347,6 @@ static void pset_pack(u8 *buf) {
     buf[n++] = (u8) gAttemptsOn;         /* DX 1.3 */
     buf[n++] = (u8) !gPgfxOutline;       /* DX 1.4: 0 = on, also in older saves */
     buf[n++] = (u8) gLevelFullNames;
-    {   /* DX 1.5: locked moves, one bit each; older saves have 0 = none */
-        u16 bans = 0;
-        for (i = 0; i < BAN_COUNT; i++) bans |= (gBan[i] != 0) << i;
-        buf[n++] = (u8)(bans >> 8);
-        buf[n++] = (u8) bans;
-    }
-    {   /* DX 1.5: misc timers 32..34, START CAP, FIXED RNG, L + R */
-        u8 misc = 0;
-        for (i = 32; i < MA_COUNT; i++) misc |= (gMiscAct[i] != 0) << (i - 32);
-        buf[n++] = misc;
-        buf[n++] = (u8) gStageCap;
-        buf[n++] = (u8) gStageRng;
-        buf[n++] = (u8) gStageSeed;
-        buf[n++] = (u8) gLrAction;
-    }
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
     n = PSET_OLD_SIZE;
@@ -377,6 +363,20 @@ static void pset_pack(u8 *buf) {
 #if PRACTICE_ENABLE_VALUES
     buf[PSET_TAIL_POS] = (u8) gValPosOn;
 #endif
+    {   /* DX 1.5: locked moves (one bit each), misc timers 32..34, START CAP,
+           FIXED RNG, L + R */
+        u16 bans = 0;
+        u8 misc = 0;
+        for (i = 0; i < BAN_COUNT; i++) bans |= (gBan[i] != 0) << i;
+        for (i = 32; i < MA_COUNT; i++) misc |= (gMiscAct[i] != 0) << (i - 32);
+        buf[PSET_TAIL_V15]     = (u8)(bans >> 8);
+        buf[PSET_TAIL_V15 + 1] = (u8) bans;
+        buf[PSET_TAIL_V15 + 2] = misc;
+        buf[PSET_TAIL_V15 + 3] = (u8) gStageCap;
+        buf[PSET_TAIL_V15 + 4] = (u8) gStageRng;
+        buf[PSET_TAIL_V15 + 5] = (u8) gStageSeed;
+        buf[PSET_TAIL_V15 + 6] = (u8) gLrAction;
+    }
     pset_seal(buf);
     (void) n;
 }
@@ -449,21 +449,6 @@ static void pset_unpack(const u8 *buf) {
     gAttemptsOn = buf[n++] == 1;
     gPgfxOutline = buf[n++] != 1;
     gLevelFullNames = buf[n++] == 1;
-    {
-        u16 bans = (buf[n] << 8) | buf[n + 1];
-        n += 2;
-        for (i = 0; i < BAN_COUNT; i++) gBan[i] = (bans >> i) & 1;
-    }
-    {
-        u8 misc = buf[n++];
-        for (i = 32; i < MA_COUNT; i++) gMiscAct[i] = (misc >> (i - 32)) & 1;
-        gStageCap = buf[n++];
-        if (gStageCap > 3) gStageCap = 0;
-        gStageRng = buf[n++] == 1;
-        gStageSeed = buf[n++];
-        gLrAction = buf[n++];
-        if (gLrAction > 5) gLrAction = 0;
-    }
 
 #if PRACTICE_ENABLE_HUD_REPOSITION
     n = PSET_OLD_SIZE;
@@ -494,6 +479,20 @@ static void pset_unpack(const u8 *buf) {
 #if PRACTICE_ENABLE_CAP_EMBLEM
     gCapEmblemHot = 1;   /* re-apply the restored cap letter/colors/flip */
 #endif
+    {   /* DX 1.5; a short (384 byte) block has none of it */
+        s32 big = pset_len(buf) == PSET_BUF_SIZE;
+        u16 bans = big ? (buf[PSET_TAIL_V15] << 8) | buf[PSET_TAIL_V15 + 1] : 0;
+        u8 misc = big ? buf[PSET_TAIL_V15 + 2] : 0;
+
+        for (i = 0; i < BAN_COUNT; i++) gBan[i] = (bans >> i) & 1;
+        for (i = 32; i < MA_COUNT; i++) gMiscAct[i] = (misc >> (i - 32)) & 1;
+        gStageCap = big ? buf[PSET_TAIL_V15 + 3] : 0;
+        if (gStageCap > 3) gStageCap = 0;
+        gStageRng = big && buf[PSET_TAIL_V15 + 4] == 1;
+        gStageSeed = big ? buf[PSET_TAIL_V15 + 5] : 0;
+        gLrAction = big ? buf[PSET_TAIL_V15 + 6] : 0;
+        if (gLrAction > 5) gLrAction = 0;
+    }
 }
 
 /* 1 = a good block. A missing or damaged tail is cleared, so every caller can

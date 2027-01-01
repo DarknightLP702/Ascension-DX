@@ -3,6 +3,7 @@
    compiles to nothing so no practice symbol can leak into the pure base. */
 #if PRACTICE_ROM
 
+#include "sm64.h"
 #include "savefile_edit.h"
 #include "practice_menu.h"
 #include "practice_settings.h"
