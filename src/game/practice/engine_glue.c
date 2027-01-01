@@ -1291,6 +1291,8 @@ void practice_load_level_init_text(u32 arg) {
 void practice_init_mario_after_warp(void) {
     struct ObjectWarpNode *spawnNode;
     u32 marioSpawnType;
+    u32 doorArg = sWarpDest.arg;
+    extern s32 gDoorReverseNext;
     extern const BehaviorScript bhvSpinAirborneWarp[];
     extern const BehaviorScript bhvInstantActiveWarp[];
 
@@ -1361,7 +1363,12 @@ void practice_init_mario_after_warp(void) {
         gPlayerSpawnInfos[0].startAngle[2] = 0;
 
         if (marioSpawnType == MARIO_SPAWN_DOOR_WARP) {
-            init_door_warp(&gPlayerSpawnInfos[0], sWarpDest.arg);
+            /* REVERSE DOOR: side flag 1 <-> 2, for this spawn only */
+            if (gDoorReverseNext > 0) {
+                doorArg ^= (doorArg & 3) ? 3 : 2;
+                gDoorReverseNext = 0;
+            }
+            init_door_warp(&gPlayerSpawnInfos[0], doorArg);
         }
 
         if (sWarpDest.type == WARP_TYPE_CHANGE_LEVEL || sWarpDest.type == WARP_TYPE_CHANGE_AREA) {
@@ -1388,7 +1395,7 @@ void practice_init_mario_after_warp(void) {
         }
 
         init_mario();
-        set_mario_initial_action(gMarioState, marioSpawnType, sWarpDest.arg);
+        set_mario_initial_action(gMarioState, marioSpawnType, doorArg);
 
         /* detach Mario from any platform he was standing on. init_mario
            clears heldObj/riddenObj/usedObj but NOT marioObj->platform, and the

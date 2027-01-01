@@ -1,5 +1,6 @@
 #include <ultra64.h>
 #include "config.h"
+#include "challenge.h"
 /* VANILLA-PURE translation-unit gate: under PRACTICE_ROM=0 this whole file
    compiles to nothing so no practice symbol can leak into the pure base. */
 #if PRACTICE_ROM
@@ -90,6 +91,7 @@ extern s32 gMiscColorsHot;    /* misc_colors.c (hot mirror) */
 #define PSET_OLD_SIZE   384
 #define PSET_BIG_TAG    8             /* 512 / 64 */
 /* DX 1.4, single bytes in the tail; 0 = the default, as in older blocks */
+#define PSET_TAIL_V15    432          /* DX 1.5, 16 bytes; older saves: all 0 */
 #define PSET_TAIL_LRESET 448          /* 1 = L RESET off */
 #define PSET_TAIL_POS    449          /* POS XYZ */
 #define PSET_TAIL_PRESET 450          /* the mode that is on (gPresetOn) */
@@ -230,7 +232,7 @@ typedef char PsetBlockFits[(9 + N_BYTE_FIELDS + VAL_CUSTOM_SLOTS * 4 + PSET_HUD_
 /* HUD elements from HE_ATTEMPTS on keep their offsets past byte 383, because
    the saved look already sits in the HUD slots from 22 on */
 typedef char PsetLookFits[(MARIO_CUSTOM_BYTES <= (PSET_HUD_SLOTS - HE_ATTEMPTS) * 4) ? 1 : -1];
-typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_LRESET
+typedef char PsetTailFits[(PSET_OLD_SIZE + (HE_COUNT - HE_ATTEMPTS) * 4 <= PSET_TAIL_V15
                           && PSET_TAIL_FILE + SF_OWN_SIZE <= PSET_BUF_SIZE - 2) ? 1 : -1];
 #endif
 
@@ -361,6 +363,23 @@ static void pset_pack(u8 *buf) {
 #if PRACTICE_ENABLE_VALUES
     buf[PSET_TAIL_POS] = (u8) gValPosOn;
 #endif
+    {   /* DX 1.5: locked moves (one bit each), misc timers 32..34, START CAP,
+           FIXED RNG, L + R */
+        u16 bans = 0;
+        u8 misc = 0;
+        for (i = 0; i < BAN_COUNT; i++) bans |= (gBan[i] != 0) << i;
+        for (i = 32; i < MA_COUNT; i++) misc |= (gMiscAct[i] != 0) << (i - 32);
+        buf[PSET_TAIL_V15]     = (u8)(bans >> 8);
+        buf[PSET_TAIL_V15 + 1] = (u8) bans;
+        buf[PSET_TAIL_V15 + 2] = misc;
+        buf[PSET_TAIL_V15 + 3] = (u8) gStageCap;
+        buf[PSET_TAIL_V15 + 4] = (u8) gStageRng;
+        buf[PSET_TAIL_V15 + 5] = (u8) gStageSeed;
+        buf[PSET_TAIL_V15 + 6] = (u8) gLrAction;
+        buf[PSET_TAIL_V15 + 7] = (u8) gStageSwim;
+        buf[PSET_TAIL_V15 + 8] = (u8) gDoorReverse;
+        buf[PSET_TAIL_V15 + 9] = (u8) !gRunSkin;   /* 0 = keep, the default */
+    }
     pset_seal(buf);
     (void) n;
 }
@@ -463,6 +482,23 @@ static void pset_unpack(const u8 *buf) {
 #if PRACTICE_ENABLE_CAP_EMBLEM
     gCapEmblemHot = 1;   /* re-apply the restored cap letter/colors/flip */
 #endif
+    {   /* DX 1.5; a short (384 byte) block has none of it */
+        s32 big = pset_len(buf) == PSET_BUF_SIZE;
+        u16 bans = big ? (buf[PSET_TAIL_V15] << 8) | buf[PSET_TAIL_V15 + 1] : 0;
+        u8 misc = big ? buf[PSET_TAIL_V15 + 2] : 0;
+
+        for (i = 0; i < BAN_COUNT; i++) gBan[i] = (bans >> i) & 1;
+        for (i = 32; i < MA_COUNT; i++) gMiscAct[i] = (misc >> (i - 32)) & 1;
+        gStageCap = big ? buf[PSET_TAIL_V15 + 3] : 0;
+        if (gStageCap > 3) gStageCap = 0;
+        gStageRng = big && buf[PSET_TAIL_V15 + 4] == 1;
+        gStageSeed = big ? buf[PSET_TAIL_V15 + 5] : 0;
+        gLrAction = big ? buf[PSET_TAIL_V15 + 6] : 0;
+        gStageSwim = big && buf[PSET_TAIL_V15 + 7] < 14 ? buf[PSET_TAIL_V15 + 7] : 0;
+        gDoorReverse = big && buf[PSET_TAIL_V15 + 8] == 1;
+        gRunSkin = !(big && buf[PSET_TAIL_V15 + 9] == 1);
+        if (gLrAction > 5) gLrAction = 0;
+    }
 }
 
 /* 1 = a good block. A missing or damaged tail is cleared, so every caller can
@@ -501,8 +537,11 @@ static s32 pset_eep_read(s32 block, s32 tries) {
     return status;
 }
 
+static s32 sRunLock = 0;   /* run mode: nothing gets written */
+
 s32 settings_save(void) {
     s32 status, tries;
+    if (sRunLock) return 0;   /* run mode: what is stored stays the player's own */
     if (gEepromProbe != EEPROM_TYPE_16K) return 1;
 
     pset_pack(sPsetBuf);
@@ -538,7 +577,10 @@ ALIGNED8 static u8 sLive[PSET_BUF_SIZE];
    are (CUSTOM brings its own). STAGE RTA also needs the game's music. */
 static s32 *const sSharedVars[] = {
     &gMenuSound, &gMenuPlayback, &gLevelFullNames,
-#define N_SHARED_RTA 3
+    /* a challenge goes on in every practice mode */
+    &gBan[0], &gBan[1], &gBan[2], &gBan[3], &gBan[4], &gBan[5], &gBan[6], &gBan[7], &gBan[8],
+    &gRunSkin,
+#define N_SHARED_RTA (4 + BAN_COUNT)
     &gAudioMode,
 #if PRACTICE_ENABLE_SOUND_MUTE
     &gMuteEnabled, &gMuteSleep,
@@ -603,6 +645,60 @@ static void settings_image(u8 *buf) {
     pset_seal(buf);
 }
 
+/* RUN MODE plays like the original game: every setting at the factory value,
+   only the challenge, pets, items and (if wanted) the Mario skin stay. Nothing is
+   written to the EEPROM from here on. */
+static void run_defaults(void) {
+    static s32 *const sPetVars[] = {
+        &gPracticeHoldItem, &gPracticeFollower, &gPracticeUkikiCap, &gPracticeKeepCap,
+        &gPetEmblemChar, &gRunSkin,
+        &gBan[0], &gBan[1], &gBan[2], &gBan[3], &gBan[4], &gBan[5], &gBan[6], &gBan[7], &gBan[8],
+    };
+    static s32 *const sSkinVars[] = {
+#if PRACTICE_ENABLE_MARIO_COLORS
+        &gMarioCapEnabled, &gMarioCapR, &gMarioCapG, &gMarioCapB,
+        &gMarioOvlEnabled, &gMarioOvlR, &gMarioOvlG, &gMarioOvlB,
+        &gMarioGlvEnabled, &gMarioGlvR, &gMarioGlvG, &gMarioGlvB,
+        &gMarioBotEnabled, &gMarioBotR, &gMarioBotG, &gMarioBotB,
+        &gMarioSknEnabled, &gMarioSknR, &gMarioSknG, &gMarioSknB,
+        &gMarioHarEnabled, &gMarioHarR, &gMarioHarG, &gMarioHarB,
+        &gMarioPreset, &gMarioShadow[0], &gMarioShadow[1], &gMarioShadow[2],
+        &gMarioShadow[3], &gMarioShadow[4], &gMarioShadow[5],
+#endif
+#if PRACTICE_ENABLE_CAP_EMBLEM
+        &gCapEmblemChar, &gCapEmblemPreset, &gCapEmblemR, &gCapEmblemG, &gCapEmblemB,
+        &gCapEmblemBasePreset, &gCapEmblemBaseR, &gCapEmblemBaseG, &gCapEmblemBaseB,
+        &gCapEmblemFlip,
+#endif
+    };
+#define N_PET_VARS  (s32)(sizeof(sPetVars) / sizeof(sPetVars[0]))
+#define N_SKIN_VARS (s32)(sizeof(sSkinVars) / sizeof(sSkinVars[0]))
+    s32 pets[N_PET_VARS];
+    s32 skin[N_SKIN_VARS];
+    s32 i;
+
+    for (i = 0; i < N_PET_VARS; i++) pets[i] = *sPetVars[i];
+    for (i = 0; i < N_SKIN_VARS; i++) skin[i] = *sSkinVars[i];
+    settings_apply_defaults();
+    for (i = 0; i < N_PET_VARS; i++) *sPetVars[i] = pets[i];
+    if (gRunSkin) {
+        for (i = 0; i < N_SKIN_VARS; i++) *sSkinVars[i] = skin[i];
+    }
+#if PRACTICE_ENABLE_MARIO_COLORS
+    gMarioColorsHot = 1;
+#endif
+#if PRACTICE_ENABLE_CAP_EMBLEM
+    gCapEmblemHot = 1;
+#endif
+}
+
+void settings_run_vanilla(void) {
+    settings_preset_end();   /* a practice mode was on: its own settings back first */
+    sRunLock = 1;
+    sCustomWait = 0;
+    run_defaults();
+}
+
 /* a stored block was read into sPsetBuf */
 static void settings_loaded(void) {
     s32 i, which;
@@ -614,6 +710,7 @@ static void settings_loaded(void) {
         practice_menu_preset_config(which);
     }
     sCustomWait = which == MODE_CUSTOM;
+    if (sRunLock) settings_run_vanilla();   /* the block came in late */
 }
 
 s32 settings_load(void) {

@@ -142,3 +142,29 @@ PRACTICE_GATE_DETOUR play_secondary_music,     practice_gate_piranha_music, 0x27
 PRACTICE_GATE_DETOUR play_secondary_music,     practice_gate_piranha_music, 0x27BDFFD8, 0x3C028033
 #endif
 PRACTICE_GATE_DETOUR bhv_manta_ray_init,       practice_gate_manta_init,   0x27BDFFE0, 0xAFBF0014
+
+/* --: set_mario_action, PRACTICE > CHALLENGE. The filter may swap the action
+   (a1) or reject it (-1): then the caller gets TRUE and nothing changes. */
+glabel practice_atramp_set_mario_action
+    addiu $sp, $sp, -0x28
+    sw    $ra, 0x24($sp)
+    sw    $a0, 0x10($sp)
+    sw    $a1, 0x14($sp)
+    sw    $a2, 0x18($sp)
+    jal   practice_challenge_filter
+     nop
+    lw    $a0, 0x10($sp)
+    lw    $a2, 0x18($sp)
+    lw    $ra, 0x24($sp)
+    addiu $sp, $sp, 0x28
+    li    $t0, -1
+    bne   $v0, $t0, 1f
+     nop
+    jr    $ra
+     li    $v0, 1
+1:
+    move  $a1, $v0
+    .word 0x27BDFFD8    /* displaced: addiu $sp, $sp, -0x28 */
+    .word 0xAFBF001C    /* displaced: sw $ra, 0x1C($sp) */
+    j     set_mario_action + 8
+     nop

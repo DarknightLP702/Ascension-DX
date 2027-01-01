@@ -2,6 +2,16 @@
 
 Versioning: `MAJOR.MINOR.PATCH`. A new feature raises the minor number, a fix or small improvement the patch number.
 
+## v1.5.0
+
+- **CHALLENGE:** lock long jump, double jump, triple jump, side flip, backflip, wall kick, dive, ground pound or kick
+- **Run mode** plays like the original (intro, music, Lakitu) with your challenge, pets, items and, if you like, your skin
+- **PRACTICE > L + R:** a second reset of your choice or a random level; **REVERSE DOOR**
+- **STAGE > START CAP, SWIM POWER, FIXED RNG**
+- **TIMER:** slide kick, ride and 1UP values
+- **SAVE FILE:** 16, 70 and 120 star route files match Usamune
+- Settings carry over from older versions
+
 ## v1.4.0
 
 - **New menu:** pages PRACTICE, TIMER, HUD, STAGE, SAVE FILE, GHOSTS, LOOKS, SETTINGS, a star as cursor, a help line, and the whole picture dimmed behind it

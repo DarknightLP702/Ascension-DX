@@ -588,7 +588,16 @@ static void misc_poll_actions(void)
      * a rising edge means a fresh hit this frame. */
     if (gMarioState->hurtCounter > sPrevHurt) { timer_misc_event(MA_HIT); }
     sPrevHurt = gMarioState->hurtCounter;
+    {
+        static s32 sPrevLives = 127;
+
+        if (gMarioState->numLives > sPrevLives) { timer_misc_event(MA_1UP); }
+        sPrevLives = gMarioState->numLives;
+    }
     if (a != sPrevAction) {
+#define RIDES(act) (((act) & ACT_FLAG_RIDING_SHELL) || (act) == ACT_WATER_SHELL_SWIMMING \
+                    || (act) == ACT_RIDING_HOOT)
+        if (RIDES(a) && !RIDES(sPrevAction)) { timer_misc_event(MA_RIDE); }
         switch (a) {
             case ACT_DOUBLE_JUMP:        timer_misc_event(MA_DOUBLEJUMP);  break;
             case ACT_TRIPLE_JUMP:        timer_misc_event(MA_TRIPLEJUMP);  break;
@@ -618,6 +627,7 @@ static void misc_poll_actions(void)
             case ACT_FREEFALL:           timer_misc_event(MA_CLIP);        break;
             case ACT_GROUND_POUND:       timer_misc_event(MA_GROUNDPOUND); break;
             case ACT_JUMP_KICK:          timer_misc_event(MA_KICK);        break;
+            case ACT_SLIDE_KICK:         timer_misc_event(MA_SLIDEKICK);   break;
             case ACT_BURNING_GROUND:
             case ACT_BURNING_JUMP:
             case ACT_BURNING_FALL:

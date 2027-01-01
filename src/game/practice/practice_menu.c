@@ -60,6 +60,7 @@
 #include "input_display.h"
 #endif
 #include "savefile_edit.h"
+#include "challenge.h"
 #if PRACTICE_ENABLE_VALUES
 #include "values.h"
 #endif
@@ -159,6 +160,7 @@ static s32 menu_rows_vis(void) {
 #define PAGE_PETS         28   /* CUSTOMIZE > PETS AND ITEMS */
 #define PAGE_VALUES       29   /* HUD > MARIO VALUES */
 #define PAGE_PRESETS      30   /* SETTINGS > PRESETS */
+#define PAGE_CHALLENGE    31   /* the run-start picker; also a main menu tab */
 #define PAGE_GHOST_BROWSE 27   /* GHOSTS > LOAD GHOST: SD ghost-file browser */
 
 static s32 sPage           = PAGE_CATEGORIES;
@@ -244,6 +246,7 @@ static const SubItem sMiscTimerItems[] = {
     { "  LEDGE GRAB",   STYPE_TOGGLE, &gMiscAct[MA_LEDGEGRAB],   0,0, 0, NULL, NULL, NULL, 1 },
     { "  GROUND POUND", STYPE_TOGGLE, &gMiscAct[MA_GROUNDPOUND], 0,0, 0, NULL, NULL, NULL, 1 },
     { "  KICK",         STYPE_TOGGLE, &gMiscAct[MA_KICK],        0,0, 0, NULL, NULL, NULL, 1 },
+    { "  SLIDE KICK",    STYPE_TOGGLE, &gMiscAct[MA_SLIDEKICK], 0,0, 0, NULL, NULL, NULL, 1 },
     { "  BREAKDANCE",   STYPE_TOGGLE, &gMiscAct[MA_BREAKDANCE],  0,0, 0, NULL, NULL, NULL, 1 },
     { "  CLIP",         STYPE_TOGGLE, &gMiscAct[MA_CLIP],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  WATER ENTER",  STYPE_TOGGLE, &gMiscAct[MA_WATER],       0,0, 0, NULL, NULL, NULL, 1 },
@@ -255,6 +258,8 @@ static const SubItem sMiscTimerItems[] = {
     { "  DOOR",         STYPE_TOGGLE, &gMiscAct[MA_DOOR],        0,0, 0, NULL, NULL, NULL, 1 },
     { "  ELEVATOR",     STYPE_TOGGLE, &gMiscAct[MA_ELEVATOR],    0,0, 0, NULL, NULL, NULL, 1 },
     { "  BOX",          STYPE_TOGGLE, &gMiscAct[MA_BOX],         0,0, 0, NULL, NULL, NULL, 1 },
+    { "  RIDE",          STYPE_TOGGLE, &gMiscAct[MA_RIDE], 0,0, 0, NULL, NULL, NULL, 1 },
+    { "  1UP",           STYPE_TOGGLE, &gMiscAct[MA_1UP], 0,0, 0, NULL, NULL, NULL, 1 },
     { "  CAP SWITCH",   STYPE_TOGGLE, &gMiscAct[MA_CAPSWITCH],   0,0, 0, NULL, NULL, NULL, 1 },
     { "  PURPLE SWITCH",STYPE_TOGGLE, &gMiscAct[MA_PURPLESWITCH],0,0, 0, NULL, NULL, NULL, 1 },
     { "  BCOIN SWITCH", STYPE_TOGGLE, &gMiscAct[MA_BCOINSW],     0,0, 0, NULL, NULL, NULL, 1 },
@@ -610,10 +615,44 @@ static const char *const sResetModeLabels[] = { "QUICK", "LAST WARP", "STAR SELE
 #if PRACTICE_ENABLE_SAVESTATES
 static const char *const sLoadMethodLabels[] = { "DPAD-UP", "4x C" };
 #endif
+static const SubItem sChallengeItems[] = {
+    { "NO LONG JUMP",    STYPE_TOGGLE, &gBan[BAN_LJ],       0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO DOUBLE JUMP",  STYPE_TOGGLE, &gBan[BAN_DJ],       0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO TRIPLE JUMP",  STYPE_TOGGLE, &gBan[BAN_TJ],       0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO SIDE FLIP",    STYPE_TOGGLE, &gBan[BAN_SIDEFLIP], 0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO BACKFLIP",     STYPE_TOGGLE, &gBan[BAN_BACKFLIP], 0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO WALL KICK",    STYPE_TOGGLE, &gBan[BAN_WALLKICK], 0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO DIVE",         STYPE_TOGGLE, &gBan[BAN_DIVE],     0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO GROUND POUND", STYPE_TOGGLE, &gBan[BAN_POUND],    0,0, 0, NULL, NULL, NULL, 0 },
+    { "NO KICK",         STYPE_TOGGLE, &gBan[BAN_KICK],     0,0, 0, NULL, NULL, NULL, 0 }
+};
+#define N_CHALLENGE_ITEMS (s32)(sizeof(sChallengeItems)/sizeof(sChallengeItems[0]))
+/* what the run-start picker offers: the skin, then the moves */
+static SubItem sRunItems[1 + sizeof(sChallengeItems)/sizeof(sChallengeItems[0])];
+#define N_RUN_ITEMS (1 + N_CHALLENGE_ITEMS)
+
+s32 gLrAction = 0;   /* L + R: 0 off, 1..4 = reset mode + 1, 5 = random level */
+static const char *const sLrLabels[] = {
+    "OFF", "QUICK", "LAST WARP", "STAR SELECT", "FULL RELOAD", "RANDOM LEVEL"
+};
+s32 gStageCap = 0;   /* cap Mario starts an attempt with */
+s32 gStageRng = 0;   /* every attempt starts from the same random seed */
+s32 gStageSeed = 0;
+static const char *const sStageCapLabels[] = { "OFF", "WING", "METAL", "VANISH" };
+s32 gStageSwim = 0;   /* 0 = off, else strength 150 + 10 * value */
+static const char *const sSwimLabels[] = {
+    "OFF", "160", "170", "180", "190", "200", "210", "220",
+    "230", "240", "250", "260", "270", "280"
+};
+s32 gDoorReverse = 0;   /* a reset to a door comes out of the other side */
+s32 gRunSkin = 1;       /* run mode keeps the Mario colors */
+
 static const SubItem sPracticeItems[] = {
 #if PRACTICE_ENABLE_LEVEL_RESET
     { "L RESET",       STYPE_TOGGLE, &gLResetEnabled, 0,0, 0, NULL, NULL, NULL, 0 },
     { "  MODE",        STYPE_CYCLE,  &gResetMode, 0,0, 4, sResetModeLabels, NULL, &gLResetEnabled, 1 },
+    { "  L + R",       STYPE_CYCLE,  &gLrAction,  0,0, 6, sLrLabels,        NULL, &gLResetEnabled, 1 },
+    { "  REVERSE DOOR",STYPE_TOGGLE, &gDoorReverse,0,0, 0, NULL,            NULL, &gLResetEnabled, 1 },
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
     { "SAVESTATES",    STYPE_TOGGLE, &gSavestatesEnabled,   0,0, 0, NULL, NULL, NULL, 0 },
@@ -767,15 +806,16 @@ static const SubItem sGhostItems[] = {
    120 STAR FILE has no state to pick — it is a plain ACTION (hover + A). */
 static const char *const sSf0Labels[]   = { "OFF", "DW OUT", "FS OUT" };
 static const char *const sSf1Labels[]   = { "OFF", "DW OUT", "DDD OUT", "FS OUT" };
-static const char *const sSf16Labels[]  = { "OFF", "4 STAR", "7 STAR", "11 STAR", "15 STAR" };
+static const char *const sSf16Labels[]  = { "OFF", "4 STAR", "8 STAR", "9 STAR", "15 STAR", "16 STAR" };
 static const char *const sSf70Labels[]  = { "OFF", "19 STAR", "20 STAR", "34 STAR", "38 STAR", "39 STAR", "58 STAR" };
-static const char *const sSf120Labels[] = { "OFF", "26 STAR", "52 STAR", "74 STAR", "103 STAR" };
+static const char *const sSf120Labels[] = { "OFF", "26 STAR", "33 STAR", "42 STAR", "49 STAR",
+                                           "52 STAR", "59 STAR", "74 STAR", "103 STAR" };
 static const SubItem sSavefileItems[] = {
     { "FOR 0 STAR",   STYPE_CYCLE, &gSfSel0,   0,0, 3, sSf0Labels,    NULL, NULL, 0, sf_change_for0 },
     { "FOR 1 STAR",   STYPE_CYCLE, &gSfSel1,   0,0, 4, sSf1Labels,    NULL, NULL, 0, sf_change_for1 },
-    { "FOR 16 STAR",  STYPE_CYCLE, &gSfSel16,  0,0, 5, sSf16Labels,   NULL, NULL, 0, sf_change_for16 },
+    { "FOR 16 STAR",  STYPE_CYCLE, &gSfSel16,  0,0, 6, sSf16Labels,   NULL, NULL, 0, sf_change_for16 },
     { "FOR 70 STAR",  STYPE_CYCLE, &gSfSel70,  0,0, 7, sSf70Labels,   NULL, NULL, 0, sf_change_for70 },
-    { "FOR 120 STAR", STYPE_CYCLE, &gSfSel120, 0,0, 5, sSf120Labels,  NULL, NULL, 0, sf_change_for120 },
+    { "FOR 120 STAR", STYPE_CYCLE, &gSfSel120, 0,0, 9, sSf120Labels,  NULL, NULL, 0, sf_change_for120 },
     { "120 STAR FILE",STYPE_TOGGLE,&gSfFileSel,0,0, 0, NULL,          NULL, NULL, 0, sf_change_file }
 };
 
@@ -958,6 +998,10 @@ static const SubItem sStageItems[] = {
     { "ALL LEVELS", STYPE_HEADER },
     { "CANNONS", STYPE_CYCLE, &gStageCannon, 0,0, 3, sStageCannonLabels, NULL, NULL, 0, stage_on_change },
     { "CAP SWITCH",STYPE_CYCLE,&gStageSwitch, 0,0, 4, sStageSwitchLabels, NULL, NULL, 0, stage_on_change },
+    { "START CAP", STYPE_CYCLE, &gStageCap,  0,0, 4, sStageCapLabels,    NULL, NULL, 0, NULL },
+    { "SWIM POWER",STYPE_CYCLE, &gStageSwim, 0,0, 14, sSwimLabels,       NULL, NULL, 0, NULL },
+    { "FIXED RNG", STYPE_TOGGLE,&gStageRng,  0,0, 0, NULL,               NULL, NULL, 0, NULL },
+    { "  SEED",    STYPE_INT,   &gStageSeed, 0,255, 0, NULL,             NULL, &gStageRng, 1, NULL },
     { "CASTLE", STYPE_HEADER },
     { "MOAT",    STYPE_CYCLE, &gStageMoat,   0,0, 3, sStageMoatLabels,   NULL, NULL, 0, stage_on_change },
     { "TOAD",    STYPE_CYCLE, &gStageToad,   0,0, 3, sStageToadLabels,   NULL, NULL, 0, stage_on_change },
@@ -993,11 +1037,13 @@ static const SubItem sMuteSoundItems[] = {
    --------------------------------------------------------------------------- */
 #define N_CATS (s32)(sizeof(sCats)/sizeof(sCats[0]))   /* fix: WAR hartkodiert 9 -> OOB-Freeze nach Tab-Entfernung */
 static const char *const sCatNames[] = {
-    "PRACTICE", "TIMER", "HUD", "STAGE", "SAVE FILE", "GHOSTS", "LOOKS", "SETTINGS"
+    "PRACTICE", "TIMER", "HUD", "STAGE", "SAVE FILE", "CHALLENGE", "GHOSTS",
+    "LOOKS", "SETTINGS"
 };
 static const char *const sCatHelp[] = {
     "RESETS, STATES, START COINS", "TIMER AND SPLITS", "WHAT THE SCREEN SHOWS",
-    "HOW THE LEVELS ARE SET UP", "STARS AND KEYS OF THE FILE", "RECORD AND RACE YOURSELF",
+    "HOW THE LEVELS ARE SET UP", "STARS AND KEYS OF THE FILE", "LOCK MOVES FOR CHALLENGES",
+    "RECORD AND RACE YOURSELF",
     "COLORS, PETS, ITEMS", "MODES, MUSIC, MENU"
 };
 #define CAT_STAGE 3
@@ -1014,6 +1060,7 @@ static const CatDef sCats[] = {
     { sHudItems,      N_HUD_ITEMS      },
     { sStageItems,    N_STAGE_ITEMS    },   /* CAT_STAGE */
     { sSavefileItems, N_SAVEFILE_ITEMS },   /* CAT_SAVE */
+    { sChallengeItems, N_CHALLENGE_ITEMS },
     { sGhostItems,    N_GHOST_ITEMS    },
     { sLooksItems,    N_LOOKS_ITEMS    },
     { sSettingsItems, N_SETTINGS_ITEMS }
@@ -1072,7 +1119,13 @@ static const HelpDef sHelp[] = {
     { &gLevelFullNames, 0, "WHOLE NAMES IN LEVEL SELECT" },
     { NULL, PAGE_MARIO, "MARIO'S COLORS AND CAP" },
     { NULL, PAGE_PETS, "PETS ARE ONLY FOR SHOW" },
-    { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" }
+    { NULL, PAGE_PRESETS, "SWITCH, OR MAKE YOUR OWN" },
+    { &gLrAction, 0, "HOLD R, THEN PRESS L" },
+    { &gStageCap, 0, "CAP AT THE START OF A TRY" },
+    { &gStageSwim, 0, "SWIM STRENGTH AT THE START" },
+    { &gDoorReverse, 0, "L ENTERS FROM THE OTHER SIDE" },
+    { &gStageRng, 0, "SAME LUCK ON EVERY TRY" },
+    { &gStageSeed, 0, "WHICH LUCK IT IS" }
 };
 #define N_HELP (s32)(sizeof(sHelp)/sizeof(sHelp[0]))
 
@@ -1454,6 +1507,7 @@ static void page_list(s32 page, const SubItem **items, s32 *count) {
     if (page == PAGE_MUTE_SOUNDS) { *items = sMuteSoundItems; *count = N_MUTE_SOUND_ITEMS; return; }
 #endif
     if (page == PAGE_PRESETS) { *items = sPresetItems;  *count = N_PRESET_ITEMS;  return; }
+    if (page == PAGE_CHALLENGE) { *items = sRunItems; *count = N_RUN_ITEMS; return; }
 #if PRACTICE_ENABLE_VALUES
     if (page == PAGE_VALUES)  { *items = sValuesItems;  *count = N_VALUES_ITEMS;  return; }
 #endif
@@ -1680,7 +1734,7 @@ static void capture_list(const SubItem *it, s32 n) {
 /* pages without their own reset that Z resets like a category */
 static s32 page_resets(s32 page) {
     return page == PAGE_VALUES || page == PAGE_INPUT || page == PAGE_HUD_OTHER
-        || page == PAGE_MISC_TIMER;
+        || page == PAGE_MISC_TIMER || page == PAGE_CHALLENGE;
 }
 
 /* Called at boot BEFORE the stored settings are read: these are the values Z
@@ -1691,8 +1745,8 @@ void practice_menu_capture_defaults(void) {
     if (sDefCaptured) return;
     sDefCaptured = 1;
     for (c = 0; c < N_CATS; c++) capture_list(sCats[c].items, sCats[c].count);
-    for (c = 0; c <= PAGE_PRESETS; c++) {
-        if (!page_resets(c)) continue;
+    for (c = 0; c <= PAGE_CHALLENGE; c++) {
+        if (!page_resets(c) || c == PAGE_CHALLENGE) continue;   /* a tab too */
         page_list(c, &it, &n);
         capture_list(it, n);
     }
@@ -1964,6 +2018,7 @@ static void update_categories(void) {
     /* keep cursor inside the visible window */
     if (sCatCursor < sCatScroll) sCatScroll = sCatCursor;
     if (sCatCursor >= sCatScroll + ROWS_VIS) sCatScroll = sCatCursor - ROWS_VIS + 1;
+    if (gPgfxStyle != PGFX_STYLE_SM64) sCatScroll = 0;
 
     if (p & (A_BUTTON | R_JPAD)) {
         sNavActive      = 0;
@@ -3177,6 +3232,58 @@ static void render_ghost_browse(void) {
 /* ---------------------------------------------------------------------------
    Main update
    --------------------------------------------------------------------------- */
+/* Run mode: its start shows only the CHALLENGE page, on the file select */
+static s32 sRunPick = 0;
+
+void practice_menu_challenge_open(void) {
+    static const SubItem sSkinItem =
+        { "MARIO SKIN", STYPE_TOGGLE, &gRunSkin, 0,0, 0, NULL, NULL, NULL, 0 };
+    s32 i;
+
+    sRunItems[0] = sSkinItem;
+    for (i = 0; i < N_CHALLENGE_ITEMS; i++) sRunItems[i + 1] = sChallengeItems[i];
+    sRunPick = 1;
+    sNavDepth = 0;
+    sPage = PAGE_CHALLENGE;
+    sSubCursor = 0;
+    sSubScrollOff = 0;
+    sHoldDir = 0;
+    sHoldFrames = 0;
+    practice_menu_open();
+}
+
+void practice_menu_challenge_close(void) {
+    sRunPick = 0;
+    sPage = PAGE_CATEGORIES;
+    sSubCursor = 0;
+    sSubScrollOff = 0;
+    practice_menu_close();
+}
+
+/* L + R = RANDOM LEVEL: one of the 16 main course entries of the level select */
+void practice_menu_random_level(void) {
+    static u8 sLast = 0xFF;
+    u32 v = osGetCount();
+    const LvlEntry *e;
+    s32 pick;
+
+    /* the low bits of the counter alone repeat on some emulators */
+    v ^= (v >> 5) ^ (v >> 11) ^ (v >> 17);
+    v += gGlobalTimer * 7;
+    pick = v % 16;
+    if (pick == sLast) pick = (pick + 1) % 16;
+    sLast = pick;
+    e = &sLevels[pick];
+
+    if (gPracticeScenario == PRACTICE_SCENARIO_LAKITU_SKIP) {
+        savefile_lakitu_restore(); gNeverEnteredCastle = FALSE;
+        practice_lakitu_skip_teardown();
+    }
+    gPracticeScenario = PRACTICE_SCENARIO_NONE;
+    gPracticeEntryOther = 0;
+    practice_request_levelsel_warp(e->levelNum, e->area, e->node, e->arg);
+}
+
 void practice_menu_update(void) {
     u16 p;
     if (!sOpen_flag) return;
@@ -3318,13 +3425,16 @@ static s32 item_y(s32 idx_in_view) {
    --------------------------------------------------------------------------- */
 static void render_categories(void) {
     s32 i, y;
-    for (i = sCatScroll; i < N_CATS && (i - sCatScroll) < ROWS_VIS; i++) {
-        y = item_y(i - sCatScroll);
+    /* the big font scrolls; the others fit every tab with a tighter pitch */
+    s32 big = gPgfxStyle == PGFX_STYLE_SM64;
+    s32 rows = big ? ROWS_VIS : N_CATS;
+    for (i = sCatScroll; i < N_CATS && (i - sCatScroll) < rows; i++) {
+        y = big ? item_y(i - sCatScroll) : MY_ITEMS + 12 - i * 16;
         if (y < 20) break;
         if (i == sCatCursor) menu_cursor(PANEL_X, PANEL_W, y);
         pgfx_str(ROW_X, y, sCatNames[i]);
     }
-    menu_scrollbar(sCatScroll, ROWS_VIS, N_CATS, MY_ITEMS, MY_STEP);
+    if (big) menu_scrollbar(sCatScroll, ROWS_VIS, N_CATS, MY_ITEMS, MY_STEP);
     menu_footer(sCatHelp[sCatCursor]);
 }
 
@@ -3455,7 +3565,7 @@ static void render_submenu(void) {
         menu_footer(sApplyMsg);
         sApplyMsgTimer--;
     } else if (sVisCount > 0) {
-        menu_footer(item_help(sVisList[sSubCursor]));
+        menu_footer(sRunPick ? "B: DONE, THEN PICK A FILE" : item_help(sVisList[sSubCursor]));
     }
 }
 
@@ -3575,6 +3685,7 @@ void practice_menu_render(void) {
     else if (sPage == PAGE_VALUES_CUSTOM)    headStr = "CUSTOM SLOT";
     else if (sPage == PAGE_VALUES)           headStr = "MARIO VALUES";
     else if (sPage == PAGE_PRESETS)          headStr = "MODES";
+    else if (sPage == PAGE_CHALLENGE)        headStr = "RUN MODE";
     else if (sPage == PAGE_INPUT)            headStr = "INPUTS";
     else if (sPage == PAGE_HUD_OTHER)        headStr = "GAME HUD";
     else if (sPage == PAGE_HUD_COLOR)        headStr = "FONT";

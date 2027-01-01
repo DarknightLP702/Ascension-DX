@@ -1,4 +1,5 @@
 #include "config.h"
+#include "challenge.h"
 /* VANILLA-PURE translation-unit gate: under PRACTICE_ROM=0 this whole file
    compiles to nothing so no practice symbol can leak into the pure base. */
 #if PRACTICE_ROM
@@ -128,6 +129,9 @@ extern s32 gMiscColorsHot;                  /* misc_colors.c */
    Until the game is reset there is no menu, savestate, L reset or stage cheat;
    only the looks can still be switched by hotkey. */
 static s32 sRunMode = 0;
+/* the locked moves of the run are chosen on the file select that follows:
+   1 = waiting for it, 2 = the CHALLENGE page is open */
+static s32 sRunPick = 0;
 static s32 sRunBanner = 0;   /* frames "RUN MODE" stays on screen */
 
 /* COUNT-register µs profiler — accumulates the practice CPU time per
@@ -198,6 +202,7 @@ extern void set_background_music(u16, u16, s16);   /* sound_init.c (castle-music
 #define PRAC_TIME_STOP_MARIO (((u32) 1 << 1) | ((u32) 1 << 3))
 
 static s32 sPendingWarp = PWARP_NONE;
+s32 gDoorReverseNext;
 static s16 sHealLevel   = -1;   /* hoisted from main_update (hot gate) */
 static s16 sPendingLevel = 0;
 static s16 sPendingArea  = 0;
@@ -335,6 +340,7 @@ static s32 process_pending_warp(void) {
 void practice_main_update(void) {
     u16 pressed = gPlayer1Controller->buttonPressed;
     PROF_BEGIN();
+    if (gDoorReverseNext > 0) gDoorReverseNext--;
 #if PRACTICE_ENABLE_RDP_DIAG
     /* Phase-0: once per frame, freeze the previous frame's per-feature ticks into µs
        (this update runs before this frame's scene/HUD render, so all cells are complete)
@@ -393,7 +399,9 @@ void practice_main_update(void) {
            damaged power meter never carries into the new attempt.
        Act number is handled inside warp_level in level_update.c, which patches
        gCurrActNum between load_area and init_mario_after_warp. */
-    if ((gPracticeResetLivesPending || gCurrLevelNum != sHealLevel)
+    /* not in run mode: no refills, and the castle greets a new file as usual */
+    if (!sRunMode
+        && (gPracticeResetLivesPending || gCurrLevelNum != sHealLevel)
         && gMarioState && gMarioState->action != ACT_UNINITIALIZED) {
         s32 fillPower = 0;
 
@@ -542,7 +550,21 @@ void practice_main_update(void) {
             if (promptWasUp) ghost_on_level_reset();
         }
 #endif
-        practice_level_reset();
+        /* the next spawn within these frames is this reset */
+        gDoorReverseNext = gDoorReverse ? 60 : 0;
+        if ((cd & R_TRIG) && gLrAction == 5) {
+            practice_menu_random_level();
+            /* run it now: a request left for the next frame gets dropped */
+            process_pending_warp();
+        } else if ((cd & R_TRIG) && gLrAction != 0) {
+            s32 mode = gResetMode;
+
+            gResetMode = gLrAction - 1;
+            practice_level_reset();
+            gResetMode = mode;
+        } else {
+            practice_level_reset();
+        }
         { PROF_END_M(); return; }
     }
 #endif
@@ -719,9 +741,44 @@ void practice_global_update(void) {
         && (gPlayer1Controller->buttonDown & Z_TRIG)) {
         sRunMode = 1;
         sRunBanner = 150;
+        sRunPick = 1;
+    }
+    if (sRunPick == 1) {
+        extern const BehaviorScript bhvMenuButtonManager[];
+        extern s32 count_objects_with_behavior(const BehaviorScript *behavior);
+
+        if (gMarioObject != NULL) {
+            sRunPick = 0;
+        } else if (gCurrentArea != NULL
+                   && count_objects_with_behavior(bhvMenuButtonManager) > 0) {
+            practice_menu_challenge_open();
+            sRunPick = 2;
+        }
+    } else if (sRunPick == 2) {
+        if (gMarioObject != NULL || (pressed & (B_BUTTON | L_TRIG | START_BUTTON))) {
+            practice_menu_challenge_close();
+            sRunPick = 0;
+            challenge_swallow_input();
+        } else {
+            /* only this page, and a Z still held from Z + Start resets nothing */
+            gPlayer1Controller->buttonPressed &= ~(R_TRIG | Z_TRIG);
+            gPlayer1Controller->buttonDown &= ~Z_TRIG;
+        }
     }
     /* forced every frame: the stored settings may still be on their way in */
-    if (sRunMode) {
+    /* not while the moves are chosen: closing that page saves the settings, and
+       they must still be the player's own then */
+    if (sRunMode && !sRunPick) {
+        static s32 sRunApplied = 0;
+
+        if (!sRunApplied) {
+            sRunApplied = 1;
+            settings_run_vanilla();
+        }
+#if PRACTICE_ENABLE_TIMER
+        gTimerEnabled = 0;
+        gRtaTimerOn = 0;
+#endif
 #if PRACTICE_ENABLE_LEVEL_RESET
         gLResetEnabled = 0;
 #endif
@@ -741,6 +798,7 @@ void practice_global_update(void) {
         gStageTtc = gStageWdw = gStageMips = gStagePengu = 0;
         gStageCannon = gStageDddManta = gStageJrbMist = 0;
         gStageStarTxt = STAGE_STARTXT_NORMAL;
+        gStageCap = gStageRng = gStageSwim = 0;
         gStageTxt = STAGE_TXT_OFF;
     }
 
@@ -801,6 +859,7 @@ void practice_global_update(void) {
 
     if (gPracticeMenuOpenHot) {
         practice_menu_update();
+        if (sRunPick == 2) challenge_swallow_input();   /* the file select waits */
     }
 #if PRACTICE_ENABLE_GHOSTS
     /* Post-run save flow (grace countdown + autosave / SAVE GHOST? prompt). Not
@@ -987,6 +1046,7 @@ static void practice_render_elements(void) {
     FCELL(FC_VALUES, values_render(&br_y));   /* angle/fspeed/vspeed/lag/dust/custom stack + WK popup */
 #endif
     attempts_render();
+    challenge_render();
 #if PRACTICE_ENABLE_SPEED_DISPLAY
     speed_display_render(&br_y);
 #endif
@@ -1199,6 +1259,7 @@ static s32 practice_hud_idle(void) {
     if (gValLagOn    && gValLagBind    == VAL_BIND_SCREEN) return 0;
 #endif
     if (gAttemptsOn) return 0;
+    if (challenge_on()) return 0;
 #if PRACTICE_ENABLE_SAVESTATES
     if (gSavestatesHud > 0) return 0;
 #endif
