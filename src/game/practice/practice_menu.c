@@ -636,12 +636,19 @@ s32 gStageCap = 0;   /* cap Mario starts an attempt with */
 s32 gStageRng = 0;   /* every attempt starts from the same random seed */
 s32 gStageSeed = 0;
 static const char *const sStageCapLabels[] = { "OFF", "WING", "METAL", "VANISH" };
+s32 gStageSwim = 0;   /* 0 = off, else strength 150 + 10 * value */
+static const char *const sSwimLabels[] = {
+    "OFF", "160", "170", "180", "190", "200", "210", "220",
+    "230", "240", "250", "260", "270", "280"
+};
+s32 gDoorReverse = 0;   /* a reset to a door comes out of the other side */
 
 static const SubItem sPracticeItems[] = {
 #if PRACTICE_ENABLE_LEVEL_RESET
     { "L RESET",       STYPE_TOGGLE, &gLResetEnabled, 0,0, 0, NULL, NULL, NULL, 0 },
     { "  MODE",        STYPE_CYCLE,  &gResetMode, 0,0, 4, sResetModeLabels, NULL, &gLResetEnabled, 1 },
     { "  L + R",       STYPE_CYCLE,  &gLrAction,  0,0, 6, sLrLabels,        NULL, &gLResetEnabled, 1 },
+    { "  REVERSE DOOR",STYPE_TOGGLE, &gDoorReverse,0,0, 0, NULL,            NULL, &gLResetEnabled, 1 },
 #endif
 #if PRACTICE_ENABLE_SAVESTATES
     { "SAVESTATES",    STYPE_TOGGLE, &gSavestatesEnabled,   0,0, 0, NULL, NULL, NULL, 0 },
@@ -796,15 +803,16 @@ static const SubItem sGhostItems[] = {
    120 STAR FILE has no state to pick — it is a plain ACTION (hover + A). */
 static const char *const sSf0Labels[]   = { "OFF", "DW OUT", "FS OUT" };
 static const char *const sSf1Labels[]   = { "OFF", "DW OUT", "DDD OUT", "FS OUT" };
-static const char *const sSf16Labels[]  = { "OFF", "4 STAR", "7 STAR", "11 STAR", "15 STAR" };
+static const char *const sSf16Labels[]  = { "OFF", "4 STAR", "8 STAR", "9 STAR", "15 STAR", "16 STAR" };
 static const char *const sSf70Labels[]  = { "OFF", "19 STAR", "20 STAR", "34 STAR", "38 STAR", "39 STAR", "58 STAR" };
-static const char *const sSf120Labels[] = { "OFF", "26 STAR", "52 STAR", "74 STAR", "103 STAR" };
+static const char *const sSf120Labels[] = { "OFF", "26 STAR", "33 STAR", "42 STAR", "49 STAR",
+                                           "52 STAR", "59 STAR", "74 STAR", "103 STAR" };
 static const SubItem sSavefileItems[] = {
     { "FOR 0 STAR",   STYPE_CYCLE, &gSfSel0,   0,0, 3, sSf0Labels,    NULL, NULL, 0, sf_change_for0 },
     { "FOR 1 STAR",   STYPE_CYCLE, &gSfSel1,   0,0, 4, sSf1Labels,    NULL, NULL, 0, sf_change_for1 },
-    { "FOR 16 STAR",  STYPE_CYCLE, &gSfSel16,  0,0, 5, sSf16Labels,   NULL, NULL, 0, sf_change_for16 },
+    { "FOR 16 STAR",  STYPE_CYCLE, &gSfSel16,  0,0, 6, sSf16Labels,   NULL, NULL, 0, sf_change_for16 },
     { "FOR 70 STAR",  STYPE_CYCLE, &gSfSel70,  0,0, 7, sSf70Labels,   NULL, NULL, 0, sf_change_for70 },
-    { "FOR 120 STAR", STYPE_CYCLE, &gSfSel120, 0,0, 5, sSf120Labels,  NULL, NULL, 0, sf_change_for120 },
+    { "FOR 120 STAR", STYPE_CYCLE, &gSfSel120, 0,0, 9, sSf120Labels,  NULL, NULL, 0, sf_change_for120 },
     { "120 STAR FILE",STYPE_TOGGLE,&gSfFileSel,0,0, 0, NULL,          NULL, NULL, 0, sf_change_file }
 };
 
@@ -988,6 +996,7 @@ static const SubItem sStageItems[] = {
     { "CANNONS", STYPE_CYCLE, &gStageCannon, 0,0, 3, sStageCannonLabels, NULL, NULL, 0, stage_on_change },
     { "CAP SWITCH",STYPE_CYCLE,&gStageSwitch, 0,0, 4, sStageSwitchLabels, NULL, NULL, 0, stage_on_change },
     { "START CAP", STYPE_CYCLE, &gStageCap,  0,0, 4, sStageCapLabels,    NULL, NULL, 0, NULL },
+    { "SWIM POWER",STYPE_CYCLE, &gStageSwim, 0,0, 14, sSwimLabels,       NULL, NULL, 0, NULL },
     { "FIXED RNG", STYPE_TOGGLE,&gStageRng,  0,0, 0, NULL,               NULL, NULL, 0, NULL },
     { "  SEED",    STYPE_INT,   &gStageSeed, 0,255, 0, NULL,             NULL, &gStageRng, 1, NULL },
     { "CASTLE", STYPE_HEADER },
@@ -1108,6 +1117,8 @@ static const HelpDef sHelp[] = {
     { NULL, PAGE_CHALLENGE, "LOCK MOVES FOR CHALLENGES" },
     { &gLrAction, 0, "HOLD R, THEN PRESS L" },
     { &gStageCap, 0, "CAP AT THE START OF A TRY" },
+    { &gStageSwim, 0, "SWIM STRENGTH AT THE START" },
+    { &gDoorReverse, 0, "L ENTERS FROM THE OTHER SIDE" },
     { &gStageRng, 0, "SAME LUCK ON EVERY TRY" },
     { &gStageSeed, 0, "WHICH LUCK IT IS" }
 };

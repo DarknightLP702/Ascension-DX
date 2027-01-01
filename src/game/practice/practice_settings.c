@@ -376,6 +376,8 @@ static void pset_pack(u8 *buf) {
         buf[PSET_TAIL_V15 + 4] = (u8) gStageRng;
         buf[PSET_TAIL_V15 + 5] = (u8) gStageSeed;
         buf[PSET_TAIL_V15 + 6] = (u8) gLrAction;
+        buf[PSET_TAIL_V15 + 7] = (u8) gStageSwim;
+        buf[PSET_TAIL_V15 + 8] = (u8) gDoorReverse;
     }
     pset_seal(buf);
     (void) n;
@@ -491,6 +493,8 @@ static void pset_unpack(const u8 *buf) {
         gStageRng = big && buf[PSET_TAIL_V15 + 4] == 1;
         gStageSeed = big ? buf[PSET_TAIL_V15 + 5] : 0;
         gLrAction = big ? buf[PSET_TAIL_V15 + 6] : 0;
+        gStageSwim = big && buf[PSET_TAIL_V15 + 7] < 14 ? buf[PSET_TAIL_V15 + 7] : 0;
+        gDoorReverse = big && buf[PSET_TAIL_V15 + 8] == 1;
         if (gLrAction > 5) gLrAction = 0;
     }
 }

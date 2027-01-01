@@ -28,9 +28,9 @@ extern struct MarioState *gMarioState;
    practice_menu.c, bump the cycleMax, and add the case in the matching apply fn. */
 s32 gSfSel0   = 0;   /* OFF / DW OUT / FS OUT */
 s32 gSfSel1   = 0;   /* OFF / DW OUT / DDD OUT / FS OUT */
-s32 gSfSel16  = 0;   /* OFF / 4 / 7 / 11 / 15 star (16-star route) */
+s32 gSfSel16  = 0;   /* OFF / 4 / 8 / 9 / 15 / 16 star (16-star route) */
 s32 gSfSel70  = 0;   /* OFF / 19 / 20 / 34 / 38 / 39 / 58 star (70-star route) */
-s32 gSfSel120 = 0;   /* OFF / 26 / 52 / 74 / 103 star (120-star route)*/
+s32 gSfSel120 = 0;   /* OFF / 26 / 33 / 42 / 49 / 52 / 59 / 74 / 103 star */
 s32 gSfFileSel = 0;  /* 120 STAR FILE toggle: ON applies the full 120-star file */
 
 /* STAGE manipulators. 0 = OFF for each. */
@@ -135,138 +135,16 @@ static void build_1star(struct SaveFile *sf, s32 state) {
     }
 }
 
-/* FOR 16 STAR: 1 = 4, 2 = 7, 3 = 11, 4 = 15 star checkpoints */
-static void build_16star(struct SaveFile *sf, s32 state) {
-    bzero(sf, sizeof(*sf));
-    /* 4 STAR: key 1 in hand (basement NOT opened), BitDW red coins, WF door
-       open + Wild Blue / Caged Island / Blast Away the Wall. */
-    sf->flags = SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_HAVE_KEY_1
-              | SAVE_FLAG_UNLOCKED_WF_DOOR;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BITDW)] = 0x01;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_WF)]    = 0x34;
-    if (state >= 2) {
-        /* 7 STAR: basement opened, SSL Talons / Shining Atop / Inside Pyramid. */
-        sf->flags |= SAVE_FLAG_UNLOCKED_BASEMENT_DOOR;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SSL)] = 0x07;
-    }
-    if (state >= 3) {
-        /* 11 STAR: LLL Big Bully / 8-Coin Puzzle / Log Rolling / Hot-Foot-It. */
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_LLL)] = 0x1D;
-    }
-    if (state >= 4) {
-        /* 15 STAR: HMC Swimming Beast / Emergency Exit / Rolling Rocks
-           + basement toad star. */
-        sf->flags |= SAVE_FLAG_COLLECTED_TOAD_STAR_1;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_HMC)] = 0x31;
-    }
-}
+#include "savefile_routes.h"
 
-/* FOR 70 STAR (Spec:): kumulative Checkpoints
-   1=19, 2=20, 3=34, 4=38, 5=39, 6=58 Sterne. Stern N = Bit N-1, 100c = 0x40.
-   Sub bleibt trotz FS-Key DA (DDD Stern 6 ungesammelt — Board-the-Sub-Practice),
-   deshalb bewusst KEIN SAVE_FLAG_DDD_MOVED_BACK. */
-static void build_70route(struct SaveFile *sf, s32 state) {
-    bzero(sf, sizeof(*sf));
-    /* 19 STAR: DW-Key, WF/PSS/CCM/BITDW-Tueren, WF komplett (7), DW-Reds,
-       beide PSS, BOB 3+6, CCM 1,2,6+100c, BBH 3+5, Wing-Cap + TOTWC. */
-    sf->flags = SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_HAVE_KEY_1
-              | SAVE_FLAG_UNLOCKED_WF_DOOR | SAVE_FLAG_UNLOCKED_PSS_DOOR
-              | SAVE_FLAG_UNLOCKED_CCM_DOOR | SAVE_FLAG_UNLOCKED_BITDW_DOOR
-              | SAVE_FLAG_HAVE_WING_CAP;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_WF)]    = 0x7F;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BITDW)] = 0x01;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_PSS)]   = 0x03;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BOB)]   = 0x24;   /* 3 + 6 */
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_CCM)]   = 0x63;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BBH)]   = 0x14;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_TOTWC)] = 0x01;
-    if (state == 2) {
-        /* 20 STAR: zusaetzlich CCM Stern 3 */
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_CCM)] = 0x67;
-    }
-    if (state >= 3) {
-        /* 34 STAR: LLL 6 (ohne 100c), SSL 1,2,3,6, MIPS-15, DDD 1,2,5,
-           FS-Reds, Basement-/FS-Tuer offen, FS-Key. */
-        sf->flags |= SAVE_FLAG_UNLOCKED_BASEMENT_DOOR | SAVE_FLAG_UNLOCKED_BITFS_DOOR
-                  |  SAVE_FLAG_HAVE_KEY_2 | SAVE_FLAG_COLLECTED_MIPS_STAR_1;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_LLL)]   = 0x3F;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SSL)]   = 0x27;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_DDD)]   = 0x13;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BITFS)] = 0x01;
-    }
-    if (state == 4 || state == 5) {
-        /* 38 STAR: HMC 1,3,5,6 + HMC-Toad; SSL 6 wieder raus. */
-        sf->flags |= SAVE_FLAG_COLLECTED_TOAD_STAR_1;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_HMC)] = 0x35;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SSL)] = 0x07;
-    }
-    if (state == 5) {
-        /* 39 STAR: zusaetzlich CCM Stern 3 */
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_CCM)] = 0x67;
-    }
-    if (state >= 6) {
-        /* 58 STAR (auf Basis 34): HMC 1,3,5,6 + HMC-Toad, SL 1-4,
-           WDW 1-4+100c, TTM 1,3,4,5,6, THI 1-3, Upstairs-Toad + -Tuer,
-           MIPS-50. (SSL behaelt Stern 6 aus dem 34er-Stand.) */
-        sf->flags |= SAVE_FLAG_COLLECTED_TOAD_STAR_1 | SAVE_FLAG_COLLECTED_TOAD_STAR_2
-                  |  SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR | SAVE_FLAG_COLLECTED_MIPS_STAR_2;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_HMC)] = 0x35;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SL)]  = 0x0F;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_WDW)] = 0x4F;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_TTM)] = 0x3D;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_THI)] = 0x07;
-    }
-}
+/* FOR 16 / 70 / 120 STAR: the checkpoint file as it is in the table */
+static void build_route(struct SaveFile *sf, const RouteFile *r) {
+    s32 i;
 
-/* FOR 120 STAR: 1 = 26, 2 = 52, 3 = 74, 4 = 103 star checkpoints.
-   Completed courses get 0xFF (all 7 stars + cannon open), like build_120star. */
-static void build_120route(struct SaveFile *sf, s32 state) {
     bzero(sf, sizeof(*sf));
-    /* 26 STAR: key 1, WF/JRB/PSS doors open, BitDW red coins, BOB/WF/JRB
-       complete, Secret Aquarium, both PSS stars, wing cap switch + star. */
-    sf->flags = SAVE_FLAG_FILE_EXISTS | SAVE_FLAG_HAVE_KEY_1
-              | SAVE_FLAG_UNLOCKED_WF_DOOR | SAVE_FLAG_UNLOCKED_JRB_DOOR
-              | SAVE_FLAG_UNLOCKED_PSS_DOOR | SAVE_FLAG_HAVE_WING_CAP;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BITDW)] = 0x01;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BOB)]   = 0xFF;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_WF)]    = 0xFF;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_JRB)]   = 0xFF;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SA)]    = 0x01;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_PSS)]   = 0x03;
-    sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_TOTWC)] = 0x01;
-    if (state >= 2) {
-        /* 52 STAR: basement opened, moat drained, both MIPS stars, basement
-           toad star, SSL/LLL/HMC complete, vanish + metal cap switches + stars. */
-        sf->flags |= SAVE_FLAG_UNLOCKED_BASEMENT_DOOR | SAVE_FLAG_MOAT_DRAINED
-                  |  SAVE_FLAG_COLLECTED_MIPS_STAR_1
-                  |  SAVE_FLAG_COLLECTED_MIPS_STAR_2
-                  |  SAVE_FLAG_COLLECTED_TOAD_STAR_1
-                  |  SAVE_FLAG_HAVE_VANISH_CAP | SAVE_FLAG_HAVE_METAL_CAP;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SSL)]   = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_LLL)]   = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_HMC)]   = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_VCUTM)] = 0x01;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_COTMC)] = 0x01;
-    }
-    if (state >= 3) {
-        /* 74 STAR: CCM/BBH/DDD complete, 30-star door open, Bowser-2 cleared
-           (key 2, sub gone), BitFS red coins. */
-        sf->flags |= SAVE_FLAG_UNLOCKED_BITFS_DOOR | SAVE_FLAG_HAVE_KEY_2
-                  |  SAVE_FLAG_DDD_MOVED_BACK;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_CCM)]   = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BBH)]   = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_DDD)]   = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_BITFS)] = 0x01;
-    }
-    if (state >= 4) {
-        /* 103 STAR: upstairs opened, TTM/WDW/THI/SL complete, upstairs toad. */
-        sf->flags |= SAVE_FLAG_UNLOCKED_UPSTAIRS_DOOR
-                  |  SAVE_FLAG_COLLECTED_TOAD_STAR_2;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_TTM)] = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_WDW)] = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_THI)] = 0xFF;
-        sf->courseStars[COURSE_NUM_TO_INDEX(COURSE_SL)]  = 0xFF;
-    }
+    sf->flags = r->flags;
+    for (i = 0; i < COURSE_COUNT; i++) sf->courseStars[i] = r->stars[i];
+    for (i = 0; i < COURSE_STAGES_COUNT; i++) sf->courseCoinScores[i] = r->coins[i];
 }
 
 /* Refresh the live in-game star counter from the (just-modified) save file so
@@ -350,7 +228,7 @@ void savefile_15hmc_apply(void) {
     if (sf == NULL) { s15hmcFile = -1; return; }
     s15hmcBackup   = *sf;
     s15hmcMipsBack = gStageMips;
-    build_16star(sf, 4);          /* state 4 = 15-star checkpoint */
+    build_route(sf, &sRoute16[3]);   /* the 15-star checkpoint */
     gStageMips = STAGE_MIPS_15;
     s15hmcApplied = 1;
     savefile_refresh_live_stars();
@@ -458,21 +336,21 @@ void sf_apply_for1(void) {
 void sf_apply_for16(void) {
     struct SaveFile *sf = file_at(gCurrSaveFileNum - 1);
     if (sf == NULL || gSfSel16 == 0) return;
-    build_16star(sf, gSfSel16);
+    build_route(sf, &sRoute16[gSfSel16 - 1]);
     sf_commit();
 }
 
 void sf_apply_for70(void) {
     struct SaveFile *sf = file_at(gCurrSaveFileNum - 1);
     if (sf == NULL || gSfSel70 == 0) return;
-    build_70route(sf, gSfSel70);
+    build_route(sf, &sRoute70[gSfSel70 - 1]);
     sf_commit();
 }
 
 void sf_apply_for120(void) {
     struct SaveFile *sf = file_at(gCurrSaveFileNum - 1);
     if (sf == NULL || gSfSel120 == 0) return;
-    build_120route(sf, gSfSel120);
+    build_route(sf, &sRoute120[gSfSel120 - 1]);
     sf_commit();
 }
 
@@ -801,10 +679,12 @@ void stage_level_spawn_apply(void) {
 static void stage_attempt_apply(void) {
     static s16 sLevel = -1;
     extern u16 gRandomSeed16;
+    extern s16 sSwimStrength;   /* mario_actions_submerged.c */
 
     if (!gDefineAttemptReset && gCurrLevelNum == sLevel) return;
     sLevel = gCurrLevelNum;
     if (gStageRng) gRandomSeed16 = (u16)(gStageSeed * 257);
+    if (gStageSwim) sSwimStrength = 150 + gStageSwim * 10;
     if (gStageCap && gMarioState != NULL) {
         u32 cap = gStageCap == 1 ? MARIO_WING_CAP
                   : gStageCap == 2 ? MARIO_METAL_CAP : MARIO_VANISH_CAP;

@@ -202,6 +202,7 @@ extern void set_background_music(u16, u16, s16);   /* sound_init.c (castle-music
 #define PRAC_TIME_STOP_MARIO (((u32) 1 << 1) | ((u32) 1 << 3))
 
 static s32 sPendingWarp = PWARP_NONE;
+s32 gDoorReverseNext;
 static s16 sHealLevel   = -1;   /* hoisted from main_update (hot gate) */
 static s16 sPendingLevel = 0;
 static s16 sPendingArea  = 0;
@@ -339,6 +340,7 @@ static s32 process_pending_warp(void) {
 void practice_main_update(void) {
     u16 pressed = gPlayer1Controller->buttonPressed;
     PROF_BEGIN();
+    if (gDoorReverseNext > 0) gDoorReverseNext--;
 #if PRACTICE_ENABLE_RDP_DIAG
     /* Phase-0: once per frame, freeze the previous frame's per-feature ticks into µs
        (this update runs before this frame's scene/HUD render, so all cells are complete)
@@ -546,6 +548,8 @@ void practice_main_update(void) {
             if (promptWasUp) ghost_on_level_reset();
         }
 #endif
+        /* the next spawn within these frames is this reset */
+        gDoorReverseNext = gDoorReverse ? 60 : 0;
         if ((cd & R_TRIG) && gLrAction == 5) {
             practice_menu_random_level();
             /* run it now: a request left for the next frame gets dropped */
@@ -782,7 +786,7 @@ void practice_global_update(void) {
         gStageTtc = gStageWdw = gStageMips = gStagePengu = 0;
         gStageCannon = gStageDddManta = gStageJrbMist = 0;
         gStageStarTxt = STAGE_STARTXT_NORMAL;
-        gStageCap = gStageRng = 0;
+        gStageCap = gStageRng = gStageSwim = 0;
         gStageTxt = STAGE_TXT_OFF;
     }
 
